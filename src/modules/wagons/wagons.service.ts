@@ -13,7 +13,7 @@ import {
   WagonSide,
   WagonStatus,
 } from '../../common/enums';
-import { total } from '../../common/utils/decimal.util';
+import { buyTotal, sellTotal } from '../../common/utils/decimal.util';
 import { ContactLedgerService } from '../contacts/contact-ledger.service';
 import { Settings } from '../settings/entities/settings.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
@@ -62,7 +62,7 @@ export class WagonsService {
         wagon.boughtFromContactId = contact.id;
         if (dto.applyBuyToBalance !== false) {
           const delta = -this.ledger.toPrimary(
-            total(wagon.buyVolume as number, wagon.buyPrice as number),
+            buyTotal(wagon.buyVolume as number, wagon.buyPrice as number),
             wagon.currency,
             settings,
           );
@@ -76,7 +76,7 @@ export class WagonsService {
         wagon.soldToContactId = contact.id;
         if (dto.applySellToBalance !== false) {
           const delta = this.ledger.toPrimary(
-            total(wagon.sellVolume as number, wagon.sellPrice as number),
+            sellTotal(wagon.sellVolume as number, wagon.sellPrice as number),
             wagon.currency,
             settings,
           );
@@ -244,7 +244,7 @@ export class WagonsService {
         );
         if (contact) {
           const delta = -this.ledger.toPrimary(
-            total(wagon.buyVolume as number, wagon.buyPrice as number),
+            buyTotal(wagon.buyVolume as number, wagon.buyPrice as number),
             wagon.currency,
             settings,
           );
@@ -263,7 +263,7 @@ export class WagonsService {
         );
         if (contact) {
           const delta = this.ledger.toPrimary(
-            total(wagon.sellVolume as number, wagon.sellPrice as number),
+            sellTotal(wagon.sellVolume as number, wagon.sellPrice as number),
             wagon.currency,
             settings,
           );

@@ -6,10 +6,18 @@ export function money(value: number | string | Big): number {
   return Number(new Big(value).round(2).toString());
 }
 
-export function total(volume: number | string, price: number | string): number {
-  return Number(
-    new Big(volume).times(new Big(price)).round(0, Big.roundDown).toString(),
-  );
+function product(volume: number | string, price: number | string): Big {
+  return new Big(volume).times(new Big(price));
+}
+
+/** Buy side: the exact volume × price, always rounded down to a whole unit. */
+export function buyTotal(volume: number | string, price: number | string): number {
+  return Number(product(volume, price).round(0, Big.roundDown).toString());
+}
+
+/** Sell side: the exact volume × price, rounded half-up to a whole unit. */
+export function sellTotal(volume: number | string, price: number | string): number {
+  return Number(product(volume, price).round(0, Big.roundHalfUp).toString());
 }
 
 export function add(a: number | string, b: number | string): number {

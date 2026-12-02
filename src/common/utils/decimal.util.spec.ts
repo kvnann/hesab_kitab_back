@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { add, convert, money, sub, total } from './decimal.util';
+import { add, buyTotal, convert, money, sellTotal, sub } from './decimal.util';
 
 describe('decimal.util', () => {
   it('rounds money to 2 decimals (half-up)', () => {
@@ -8,12 +8,23 @@ describe('decimal.util', () => {
     expect(money('41000')).toBe(41000);
   });
 
-  it('computes volume × price without float drift, floored to a whole unit', () => {
-    expect(total(205, 200)).toBe(41000);
-    expect(total(205.5, 199.99)).toBe(41097);
-    expect(total(1.5, 3)).toBe(4);
-    expect(total(0.9, 0.9)).toBe(0);
-    expect(total(0.1, 3)).toBe(0);
+  it('floors the buy total after multiplying exactly', () => {
+    expect(buyTotal(205, 200)).toBe(41000);
+    expect(buyTotal(205.5, 199.99)).toBe(41097);
+    expect(buyTotal(1.5, 3)).toBe(4);
+    expect(buyTotal(0.9, 0.9)).toBe(0);
+    expect(buyTotal(0.1, 3)).toBe(0);
+    expect(buyTotal(12.345, 67.89)).toBe(838);
+  });
+
+  it('rounds the sell total half-up after multiplying exactly', () => {
+    expect(sellTotal(205, 200)).toBe(41000);
+    expect(sellTotal(205.5, 199.99)).toBe(41098);
+    expect(sellTotal(1.5, 3)).toBe(5);
+    expect(sellTotal(0.9, 0.9)).toBe(1);
+    expect(sellTotal(0.1, 3)).toBe(0);
+    expect(sellTotal(12.345, 67.89)).toBe(838);
+    expect(sellTotal(1.3, 1.5)).toBe(2);
   });
 
   it('adds and subtracts exactly', () => {

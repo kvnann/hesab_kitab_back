@@ -525,11 +525,11 @@ describe('Wagons (e2e)', () => {
     expect(wagon.body.sellPrice).toBe(210.5);
 
     expect(wagon.body.buyTotal).toBe(41097);
-    expect(wagon.body.sellTotal).toBe(42152);
-    expect(wagon.body.difference).toBe(1055);
+    expect(wagon.body.sellTotal).toBe(42153);
+    expect(wagon.body.difference).toBe(1056);
 
     expect(await contactBalance(app, user, 'Etibar')).toBe(-41097);
-    expect(await contactBalance(app, user, 'Namiq')).toBe(42152);
+    expect(await contactBalance(app, user, 'Namiq')).toBe(42153);
 
     const contacts = await authed(app, user).get('/api/v1/contacts').expect(200);
     const etibar = contacts.body.find((c: { name: string }) => c.name === 'Etibar');

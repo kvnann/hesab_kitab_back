@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import { Currency, WagonLocation, WagonStatus } from '../../../common/enums';
 import { decimalTransformer } from '../../../common/transformers/decimal.transformer';
-import { sub, total } from '../../../common/utils/decimal.util';
+import { buyTotal, sellTotal, sub } from '../../../common/utils/decimal.util';
 import { Contact } from '../../contacts/entities/contact.entity';
 import { User } from '../../users/entities/user.entity';
 
@@ -167,14 +167,14 @@ export class Wagon {
   @Expose()
   get buyTotal(): number | null {
     return this.buyVolume !== null && this.buyPrice !== null
-      ? total(this.buyVolume, this.buyPrice)
+      ? buyTotal(this.buyVolume, this.buyPrice)
       : null;
   }
 
   @Expose()
   get sellTotal(): number | null {
     return this.sellVolume !== null && this.sellPrice !== null
-      ? total(this.sellVolume, this.sellPrice)
+      ? sellTotal(this.sellVolume, this.sellPrice)
       : null;
   }
 
