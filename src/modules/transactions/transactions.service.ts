@@ -101,7 +101,8 @@ export class TransactionsService {
       .leftJoinAndSelect('transaction.wagon', 'wagon')
       .where('transaction.user_id = :userId', { userId })
       .orderBy('transaction.date', 'DESC')
-      .addOrderBy('transaction.createdAt', 'DESC');
+      .addOrderBy('transaction.createdAt', 'DESC')
+      .addOrderBy('transaction.id', 'DESC');
 
     if (filter.date) {
       qb.andWhere('transaction.date = :date', { date: filter.date });

@@ -205,4 +205,29 @@ describe('Contacts (e2e)', () => {
       .send({ name: 'Private Contact' })
       .expect(201);
   });
+
+  it('returns lifetime gave/received totals for a contact', async () => {
+    const fresh = await registerUser(app);
+    const gave = await authed(app, fresh)
+      .post('/api/v1/transactions')
+      .send({ type: 'expense', amount: 300, date: '2026-07-27', contactName: 'Toplam' })
+      .expect(201);
+    const contactId = gave.body.contact.id;
+    await authed(app, fresh)
+      .post('/api/v1/transactions')
+      .send({ type: 'income', amount: 120.5, date: '2026-07-28', contactId })
+      .expect(201);
+    await authed(app, fresh)
+      .post('/api/v1/transactions')
+      .send({ type: 'expense', amount: 50, date: '2026-07-29', contactId })
+      .expect(201);
+
+    const totals = await authed(app, fresh)
+      .get(`/api/v1/contacts/${contactId}/totals`)
+      .expect(200);
+    expect(totals.body).toEqual({ gave: 350, received: 120.5 });
+
+    const other = await registerUser(app);
+    await authed(app, other).get(`/api/v1/contacts/${contactId}/totals`).expect(404);
+  });
 });

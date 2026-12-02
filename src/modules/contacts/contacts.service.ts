@@ -15,6 +15,11 @@ export interface ContactsSummary {
   count: number;
 }
 
+export interface ContactTotals {
+  gave: number;
+  received: number;
+}
+
 @Injectable()
 export class ContactsService {
   constructor(
@@ -76,6 +81,36 @@ export class ContactsService {
     const contact = await this.contactsRepository.findOneBy({ id, userId });
     if (!contact) throw new NotFoundException('Contact not found');
     return contact;
+  }
+
+  /**
+   * Lifetime "we gave" / "we received" totals for one contact, summed over every
+   * ledger row server-side so the app can page the transaction list without the
+   * totals depending on which pages happen to be loaded. The signed amount mirrors
+   * the app's ledger sign: wagon buy rows are negative, sell/customs positive, and
+   * manual rows use the stored applied balance delta.
+   */
+  async totals(userId: string, id: string): Promise<ContactTotals> {
+    await this.findOne(userId, id);
+    const signed = `CASE
+      WHEN t.source = 'wagon' THEN CASE
+        WHEN t.wagon_side = 'buy' THEN -t.amount
+        WHEN t.wagon_side IN ('sell', 'customs') THEN t.amount
+        WHEN t.type = 'income' THEN -t.amount
+        ELSE t.amount
+      END
+      ELSE COALESCE(t.balance_applied_amount, 0)
+    END`;
+    const raw = await this.dataSource
+      .createQueryBuilder()
+      .from(Transaction, 't')
+      .select(`COALESCE(SUM(${signed}) FILTER (WHERE ${signed} > 0), 0)`, 'gave')
+      .addSelect(`COALESCE(-SUM(${signed}) FILTER (WHERE ${signed} < 0), 0)`, 'received')
+      .where('t.user_id = :userId', { userId })
+      .andWhere('t.contact_id = :id', { id })
+      .getRawOne<{ gave: string; received: string }>();
+
+    return { gave: money(raw?.gave ?? 0), received: money(raw?.received ?? 0) };
   }
 
   async update(userId: string, id: string, dto: UpdateContactDto): Promise<Contact> {

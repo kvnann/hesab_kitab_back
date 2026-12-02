@@ -15,7 +15,7 @@ import {
   AuthenticatedUser,
   CurrentUser,
 } from '../../common/decorators/current-user.decorator';
-import { ContactsService, ContactsSummary } from './contacts.service';
+import { ContactsService, ContactsSummary, ContactTotals } from './contacts.service';
 import { CreateContactDto, UpdateContactDto } from './dto/contact.dto';
 import { Contact } from './entities/contact.entity';
 
@@ -53,6 +53,15 @@ export class ContactsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<Contact> {
     return this.contactsService.findOne(user.id, id);
+  }
+
+  @Get(':id/totals')
+  @ApiOperation({ summary: 'Lifetime gave/received totals over the contact ledger' })
+  totals(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ContactTotals> {
+    return this.contactsService.totals(user.id, id);
   }
 
   @Patch(':id')
