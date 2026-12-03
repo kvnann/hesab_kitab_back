@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { Brackets, DataSource, EntityManager, Repository } from 'typeorm';
 import { Paginated, paginate } from '../../common/dto/pagination.dto';
 import {
   Currency,
@@ -19,6 +19,7 @@ import {
   UpdateTransactionDto,
 } from './dto/transaction.dto';
 import { Transaction } from './entities/transaction.entity';
+import { TRANSACTION_SEARCH_HAYSTACK, parseSearch } from './transaction-search';
 
 export interface DaySummary {
   date: string;
@@ -123,6 +124,20 @@ export class TransactionsService {
     if (filter.affectsCash !== undefined) {
       qb.andWhere('transaction.affects_cash = :affectsCash', {
         affectsCash: filter.affectsCash,
+      });
+    }
+    if (filter.search) {
+      parseSearch(filter.search).forEach((alternatives, word) => {
+        qb.andWhere(
+          new Brackets((inner) => {
+            alternatives.forEach((pattern, alt) => {
+              const name = `search_${word}_${alt}`;
+              inner.orWhere(`${TRANSACTION_SEARCH_HAYSTACK} LIKE :${name}`, {
+                [name]: pattern,
+              });
+            });
+          }),
+        );
       });
     }
 

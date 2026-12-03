@@ -526,4 +526,36 @@ describe('Transactions (e2e)', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].indexdef).toContain('USING btree (user_id, date)');
   });
+
+  it('searches by name, description, amount and date with folded letters', async () => {
+    const user = await registerUser(app);
+    const create = (body: Record<string, unknown>) =>
+      authed(app, user).post('/api/v1/transactions').send(body).expect(201);
+    await create({ type: 'expense', amount: 1500.5, date: '2026-11-03', contactName: 'Əli Şükürov' });
+    await create({
+      type: 'income',
+      amount: 720,
+      date: '2026-12-01',
+      contactName: 'Rəhman',
+      description: 'Çay pulu',
+    });
+    await create({ type: 'expense', amount: 99, date: '2026-12-15', contactName: 'Zaur' });
+
+    const search = async (q: string) => {
+      const response = await authed(app, user)
+        .get('/api/v1/transactions')
+        .query({ search: q })
+        .expect(200);
+      return (response.body.items as { amount: number }[]).map((tx) => tx.amount).sort();
+    };
+
+    expect(await search('eli sukur')).toEqual([1500.5]);
+    expect(await search('ÇAY')).toEqual([720]);
+    expect(await search('1500,50')).toEqual([1500.5]);
+    expect(await search('01.12.2026')).toEqual([720]);
+    expect(await search('2026-12|zzz')).toEqual([720, 99]);
+    expect(await search('rehman cay')).toEqual([720]);
+    expect(await search('rehman zaur')).toEqual([]);
+    expect(await search('100%')).toEqual([]);
+  });
 });

@@ -206,6 +206,16 @@ export class ListTransactionsDto extends PaginationDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   affectsCash?: boolean;
+
+  @ApiPropertyOptional({
+    example: 'Əli 1500',
+    description:
+      'Every word must match contact, description, wagon, amount or date. Azerbaijani letters fold to ASCII; `a|b` matches either.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 }
 
 export class MonthSummaryDto {
