@@ -1,8 +1,8 @@
 # hesab_kitab — Backend
 
 NestJS + PostgreSQL backend for the **hesab_kitab** mobile application: a personal
-ledger for wagon trading with contact debt balances, dated transactions and
-dual-currency (USD/AZN) support.
+ledger for wagon trading with contact debt balances, a cash pocket (Kassa) and
+dated transactions. Money is USD only.
 
 ## Stack
 
@@ -22,7 +22,6 @@ dual-currency (USD/AZN) support.
 | `contacts` | per-user, unique name (case-insensitive), signed `owes_us` balance, encrypted phone |
 | `wagons` | buy side and/or sell side (volume × price), linked to contacts by FK, `open`/`closed` |
 | `transactions` | `income`/`expense`/`other`, calendar date, optional contact + wagon links |
-| `settings` | primary/secondary currency + manual exchange rate, auto-created at signup |
 
 ### Business rules
 
@@ -37,10 +36,14 @@ dual-currency (USD/AZN) support.
 - Every applied balance delta is stored (`*_applied_amount`) so edits and
   deletes reverse effects exactly. All balance mutations run in DB transactions
   with row locks (`SELECT … FOR UPDATE`).
-- Amounts in the secondary currency are converted to the primary one using the
-  manual rate from settings (e.g. `1 USD = 1.70 AZN`).
-- Deleting a user cascades to all their data; deleting a contact keeps
-  wagons/transactions (links are nulled).
+- Deleting a user cascades to all their data. A contact can only be deleted at a
+  zero balance: its debt-only transactions are deleted, rows that moved cash stay
+  in Kassa (unlinked, with the contact's name in the note), and wagons are kept
+  with the link nulled.
+- Creates accept an optional client-generated `id`; repeating the same id
+  returns the existing record, so offline uploads can be retried safely.
+- "Today" (new wagon ledger rows, location stamps) is the date in `APP_TIMEZONE`
+  (default `Asia/Baku`), not the server's UTC date.
 
 ### Performance
 
@@ -59,8 +62,8 @@ GET|PATCH|DELETE /users/me        PATCH /users/me/password
 CRUD   /contacts                  GET /contacts/summary
 CRUD   /wagons?status=open
 CRUD   /transactions?from&to&date&type&contactId&wagonId&page&limit
-GET    /transactions/summary?year=2026&month=7
-GET|PATCH /settings
+GET    /transactions/summary?year=2026&month=7   (cash movements by day)
+GET    /backup                    POST /backup/restore   (empty account only)
 ```
 
 ## Development
@@ -108,11 +111,29 @@ curl http://localhost:3000/health
   }
   ```
 
-- **Backups**: the database lives in the `pgdata` volume. Nightly dump example:
+- **Backups**: the `db-backup` service writes a `pg_dump` to `./backups` every
+  night after `BACKUP_HOUR` (Baku time) and keeps `BACKUP_KEEP_DAYS` days. Copy
+  that folder off the server regularly; it lives on the same disk as the database.
 
   ```bash
-  docker compose exec -T db pg_dump -U hesab hesab_kitab | gzip > backup_$(date +%F).sql.gz
+  docker compose exec db-backup /scripts/db-backup.sh once        # dump now
+  docker compose stop api                                          # full restore:
+  docker compose exec db-backup /scripts/db-restore.sh /backups/hesab_kitab-2026-12-04.dump
+  docker compose start api
   ```
+
+  `db-restore.sh` replaces **all** data in the database and asks for the database
+  name before it runs.
+
+- **Restoring one user from the app's JSON backup** (the file from Settings or the
+  daily file on the phone): sign the user up again, then either use *Restore from
+  JSON file* in the app's Settings, or on the server:
+
+  ```bash
+  docker compose exec -T api node dist/scripts/restore-backup.js <username> < backup.json
+  ```
+
+  Both only work on an account with no contacts, wagons or transactions.
 
 - **Losing `ENCRYPTION_KEY` makes encrypted phone numbers unrecoverable, and
   changing it breaks decryption of existing rows** — store it in a password

@@ -99,11 +99,26 @@ describe('Contacts (e2e)', () => {
 
     const updated = await authed(app, user)
       .patch(`/api/v1/contacts/${created.body.id}`)
-      .send({ name: 'Renamed Contact', owesUs: -50.5, description: 'note' })
+      .send({ name: 'Renamed Contact', description: 'note' })
       .expect(200);
     expect(updated.body.name).toBe('Renamed Contact');
-    expect(updated.body.owesUs).toBe(-50.5);
+    expect(updated.body.owesUs).toBe(100);
 
+    await authed(app, user)
+      .patch(`/api/v1/contacts/${created.body.id}`)
+      .send({ owesUs: -50.5 })
+      .expect(400);
+
+    await authed(app, user).delete(`/api/v1/contacts/${created.body.id}`).expect(400);
+    await authed(app, user)
+      .post('/api/v1/transactions')
+      .send({
+        type: 'income',
+        amount: 100,
+        date: '2026-07-01',
+        contactId: created.body.id,
+      })
+      .expect(201);
     await authed(app, user).delete(`/api/v1/contacts/${created.body.id}`).expect(204);
     await authed(app, user).get(`/api/v1/contacts/${created.body.id}`).expect(404);
   });
@@ -145,6 +160,10 @@ describe('Contacts (e2e)', () => {
 
     const contacts = await authed(app, fresh).get('/api/v1/contacts').expect(200);
     const seller = contacts.body.find((c: { name: string }) => c.name === 'Kənan');
+    await authed(app, fresh)
+      .post('/api/v1/transactions')
+      .send({ type: 'expense', amount: 41000, date: '2026-07-01', contactId: seller.id })
+      .expect(201);
 
     await authed(app, fresh).delete(`/api/v1/contacts/${seller.id}`).expect(204);
 

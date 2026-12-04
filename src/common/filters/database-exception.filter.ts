@@ -19,7 +19,6 @@ interface PgError {
 const CONSTRAINT_MESSAGES: Record<string, string> = {
   uq_users_username: 'This username is already taken',
   uq_contacts_user_name: 'A contact with this name already exists',
-  uq_settings_user_id: 'Settings already exist for this user',
   chk_wagons_side_present: 'A wagon needs buying details, selling details, or both',
   chk_wagons_buy_pair: 'Buy volume and buy price must be provided together',
   chk_wagons_sell_pair: 'Sell volume and sell price must be provided together',

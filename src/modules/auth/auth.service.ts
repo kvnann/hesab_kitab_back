@@ -10,7 +10,6 @@ import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'crypto';
 import { DataSource, IsNull, MoreThan, Repository } from 'typeorm';
 import { AppConfig } from '../../config/configuration';
-import { Settings } from '../settings/entities/settings.entity';
 import { User } from '../users/entities/user.entity';
 import { LoginDto, SignupDto } from './dto/auth.dto';
 import { RefreshToken } from './entities/refresh-token.entity';
@@ -57,7 +56,7 @@ export class AuthService {
       if (existing) {
         throw new ConflictException('This username is already taken');
       }
-      const created = await manager.getRepository(User).save(
+      return manager.getRepository(User).save(
         manager.getRepository(User).create({
           username,
           passwordHash,
@@ -65,10 +64,6 @@ export class AuthService {
           note: dto.note ?? null,
         }),
       );
-      await manager
-        .getRepository(Settings)
-        .save(manager.getRepository(Settings).create({ userId: created.id }));
-      return created;
     });
 
     const tokens = await this.issueTokens(user);

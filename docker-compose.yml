@@ -35,5 +35,26 @@ services:
     # ports:
     #   - '5432:5432'
 
+  # Nightly pg_dump into ./backups on the host (copy that folder off the server
+  # regularly). Dump now: docker compose exec db-backup /scripts/db-backup.sh once
+  db-backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    entrypoint: ['/scripts/db-backup.sh']
+    environment:
+      PGHOST: db
+      PGUSER: ${DB_USER:-hesab}
+      PGPASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      PGDATABASE: ${DB_NAME:-hesab_kitab}
+      TZ: ${APP_TIMEZONE:-Asia/Baku}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+      - ./scripts:/scripts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:

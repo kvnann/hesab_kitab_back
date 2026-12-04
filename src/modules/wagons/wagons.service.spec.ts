@@ -1,7 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { DataSource, Repository } from 'typeorm';
-import { Currency } from '../../common/enums';
 import { ContactLedgerService } from '../contacts/contact-ledger.service';
 import { CreateWagonDto } from './dto/wagon.dto';
 import { Wagon } from './entities/wagon.entity';
@@ -46,7 +45,6 @@ describe('WagonsService side validation', () => {
 describe('Wagon computed totals', () => {
   it('computes buyTotal, sellTotal and difference', () => {
     const wagon = new Wagon();
-    wagon.currency = Currency.DOLLAR;
     wagon.buyVolume = 205;
     wagon.buyPrice = 200;
     wagon.sellVolume = 200;

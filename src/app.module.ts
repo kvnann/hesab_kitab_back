@@ -12,7 +12,6 @@ import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { ContactsModule } from './modules/contacts/contacts.module';
 import { HealthModule } from './modules/health/health.module';
 import { LegalModule } from './modules/legal/legal.module';
-import { SettingsModule } from './modules/settings/settings.module';
 import { TransactionsModule } from './modules/transactions/transactions.module';
 import { UsersModule } from './modules/users/users.module';
 import { WagonsModule } from './modules/wagons/wagons.module';
@@ -48,7 +47,6 @@ import { WagonsModule } from './modules/wagons/wagons.module';
     ContactsModule,
     WagonsModule,
     TransactionsModule,
-    SettingsModule,
     BackupModule,
     HealthModule,
     LegalModule,

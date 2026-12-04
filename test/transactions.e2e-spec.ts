@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -126,7 +127,7 @@ describe('Transactions (e2e)', () => {
     const summary = await authed(app, user)
       .get('/api/v1/transactions/summary?year=2026&month=7')
       .expect(200);
-    expect(summary.body.income).toBe(900);
+    expect(summary.body.income).toBe(0);
   });
 
   it("'other' transactions never touch balances", async () => {
@@ -141,22 +142,32 @@ describe('Transactions (e2e)', () => {
     expect(await getBalance(app, user, contact.id)).toBe(1000);
   });
 
-  it('converts manat amounts through the manual rate', async () => {
+  it("still accepts currency: 'dollar' from older app builds, and nothing else", async () => {
     const user = await registerUser(app);
-    const contact = await createContact(app, user, 'AZN Contact');
+    const contact = await createContact(app, user, 'Legacy Client');
 
     await authed(app, user)
       .post('/api/v1/transactions')
       .send({
         type: 'income',
-        amount: 1700,
-        currency: 'manat',
+        amount: 100,
+        currency: 'dollar',
         date: '2026-07-27',
         contactId: contact.id,
       })
       .expect(201);
+    await authed(app, user)
+      .post('/api/v1/transactions')
+      .send({
+        type: 'income',
+        amount: 100,
+        currency: 'manat',
+        date: '2026-07-27',
+        contactId: contact.id,
+      })
+      .expect(400);
 
-    expect(await getBalance(app, user, contact.id)).toBe(-1000);
+    expect(await getBalance(app, user, contact.id)).toBe(-100);
   });
 
   it('recalculates balances on update (amount, type and contact changes)', async () => {
@@ -267,15 +278,17 @@ describe('Transactions (e2e)', () => {
     expect(exact.body.items[0].amount).toBe(3000);
   });
 
-  it('produces the month summary for the calendar screen', async () => {
+  it('summarises the month from cash movements only', async () => {
     const user = await registerUser(app);
+    const contact = await createContact(app, user, 'Debtor');
     const entries = [
-      { type: 'income', amount: 8000, date: '2026-07-27' },
-      { type: 'expense', amount: 10000, date: '2026-07-27' },
-      { type: 'income', amount: 2000, date: '2026-07-26' },
-      { type: 'expense', amount: 450, date: '2026-07-24' },
-      { type: 'income', amount: 1700, currency: 'manat', date: '2026-07-24' },
-      { type: 'income', amount: 99999, date: '2026-08-01' },
+      { type: 'income', amount: 8000, date: '2026-07-27', affectsCash: true },
+      { type: 'expense', amount: 10000, date: '2026-07-27', affectsCash: true },
+      { type: 'income', amount: 2000, date: '2026-07-26', affectsCash: true },
+      { type: 'expense', amount: 450, date: '2026-07-24', affectsCash: true },
+      { type: 'income', amount: 1000, date: '2026-07-24', affectsCash: true },
+      { type: 'income', amount: 99999, date: '2026-08-01', affectsCash: true },
+      { type: 'expense', amount: 5000, date: '2026-07-24', contactId: contact.id },
     ];
     for (const entry of entries) {
       await authed(app, user).post('/api/v1/transactions').send(entry).expect(201);
@@ -297,35 +310,109 @@ describe('Transactions (e2e)', () => {
     expect(day24).toMatchObject({ income: 1000, expense: 450, net: 550, count: 2 });
   });
 
-  it("deletes a contact's transactions along with the contact", async () => {
+  it("deletes a settled contact's debt rows but keeps the cash it moved", async () => {
     const user = await registerUser(app);
     const contact = await createContact(app, user, 'Ephemeral');
     const other = await createContact(app, user, 'Survivor');
 
-    const tx = await authed(app, user)
+    const debt = await authed(app, user)
       .post('/api/v1/transactions')
-      .send({ type: 'income', amount: 100, date: '2026-07-10', contactId: contact.id })
+      .send({ type: 'expense', amount: 100, date: '2026-07-10', contactId: contact.id })
+      .expect(201);
+    const paid = await authed(app, user)
+      .post('/api/v1/transactions')
+      .send({
+        type: 'income',
+        amount: 100,
+        date: '2026-07-11',
+        contactId: contact.id,
+        affectsCash: true,
+      })
+      .expect(201);
+    const paidWithNote = await authed(app, user)
+      .post('/api/v1/transactions')
+      .send({
+        type: 'income',
+        amount: 30,
+        date: '2026-07-12',
+        contactId: contact.id,
+        affectsCash: true,
+        description: 'qalıq',
+      })
+      .expect(201);
+    await authed(app, user)
+      .post('/api/v1/transactions')
+      .send({ type: 'expense', amount: 30, date: '2026-07-12', contactId: contact.id })
       .expect(201);
     const unrelated = await authed(app, user)
       .post('/api/v1/transactions')
       .send({ type: 'income', amount: 70, date: '2026-07-10', contactId: other.id })
       .expect(201);
+    expect(await getBalance(app, user, contact.id)).toBe(0);
+    const cashBefore = await authed(app, user).get('/api/v1/transactions/cash').expect(200);
+    expect(cashBefore.body.net).toBe(130);
 
     await authed(app, user).delete(`/api/v1/contacts/${contact.id}`).expect(204);
 
-    await authed(app, user).get(`/api/v1/transactions/${tx.body.id}`).expect(404);
+    await authed(app, user).get(`/api/v1/transactions/${debt.body.id}`).expect(404);
     await authed(app, user).get(`/api/v1/transactions/${unrelated.body.id}`).expect(200);
-
-    const day = await authed(app, user)
-      .get('/api/v1/transactions?date=2026-07-10')
+    const kept = await authed(app, user)
+      .get(`/api/v1/transactions/${paid.body.id}`)
       .expect(200);
-    expect(day.body.items).toHaveLength(1);
-    expect(day.body.items[0].id).toBe(unrelated.body.id);
+    expect(kept.body).toMatchObject({
+      contactId: null,
+      description: 'Ephemeral',
+      affectsCash: true,
+      cashAppliedAmount: 100,
+      balanceAppliedAmount: null,
+    });
+    const keptWithNote = await authed(app, user)
+      .get(`/api/v1/transactions/${paidWithNote.body.id}`)
+      .expect(200);
+    expect(keptWithNote.body.description).toBe('Ephemeral · qalıq');
 
+    const cashAfter = await authed(app, user).get('/api/v1/transactions/cash').expect(200);
+    expect(cashAfter.body.net).toBe(130);
     const summary = await authed(app, user)
       .get('/api/v1/transactions/summary?year=2026&month=7')
       .expect(200);
-    expect(summary.body.income).toBe(70);
+    expect(summary.body.income).toBe(130);
+  });
+
+  it('refuses to delete a contact whose balance is not zero', async () => {
+    const user = await registerUser(app);
+    const contact = await createContact(app, user, 'Still Owes', 250);
+
+    await authed(app, user).delete(`/api/v1/contacts/${contact.id}`).expect(400);
+    expect(await getBalance(app, user, contact.id)).toBe(250);
+  });
+
+  it('creates a transaction once per client id, even when the upload is retried', async () => {
+    const user = await registerUser(app);
+    const contact = await createContact(app, user, 'Retry');
+    const id = randomUUID();
+    const body = {
+      id,
+      type: 'expense',
+      amount: 40,
+      date: '2026-07-10',
+      contactId: contact.id,
+      affectsCash: true,
+    };
+
+    const first = await authed(app, user).post('/api/v1/transactions').send(body).expect(201);
+    const second = await authed(app, user).post('/api/v1/transactions').send(body).expect(201);
+    expect(first.body.id).toBe(id);
+    expect(second.body.id).toBe(id);
+    expect(await getBalance(app, user, contact.id)).toBe(40);
+    const cash = await authed(app, user).get('/api/v1/transactions/cash').expect(200);
+    expect(cash.body.net).toBe(-40);
+
+    const stranger = await registerUser(app);
+    await authed(app, stranger)
+      .post('/api/v1/transactions')
+      .send({ ...body, contactId: undefined })
+      .expect(409);
   });
 
   it('resolves contactName on update, creating the contact when new', async () => {

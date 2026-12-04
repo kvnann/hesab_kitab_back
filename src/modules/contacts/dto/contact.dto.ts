@@ -71,14 +71,6 @@ export class UpdateContactDto {
   @Matches(/^[+\d][\d\s\-()]*$/, { message: 'phone must be a valid phone number' })
   phone?: string | null;
 
-  @ApiPropertyOptional({
-    description: 'Directly set the signed balance (positive: contact owes us)',
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 2 })
-  owesUs?: number;
-
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @ValidateIf((_o, value) => value !== null)

@@ -2,15 +2,10 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, EntityManager, Repository } from 'typeorm';
 import { Paginated, paginate } from '../../common/dto/pagination.dto';
-import {
-  Currency,
-  TransactionSource,
-  TransactionType,
-  WagonSide,
-} from '../../common/enums';
+import { TransactionSource, TransactionType, WagonSide } from '../../common/enums';
+import { createOnce } from '../../common/utils/client-id.util';
 import { money } from '../../common/utils/decimal.util';
 import { ContactLedgerService } from '../contacts/contact-ledger.service';
-import { Settings } from '../settings/entities/settings.entity';
 import { Wagon } from '../wagons/entities/wagon.entity';
 import {
   CreateTransactionDto,
@@ -25,7 +20,6 @@ export interface DaySummary {
   date: string;
   income: number;
   expense: number;
-  other: number;
   net: number;
   count: number;
 }
@@ -41,7 +35,6 @@ export interface MonthSummary {
   month: number;
   income: number;
   expense: number;
-  other: number;
   net: number;
   days: DaySummary[];
 }
@@ -56,6 +49,24 @@ export class TransactionsService {
   ) {}
 
   async create(userId: string, dto: CreateTransactionDto): Promise<Transaction> {
+    return createOnce({
+      userId,
+      clientId: dto.id,
+      ownerOf: (id) => this.ownerOf(id),
+      load: (id) => this.findOne(userId, id),
+      create: () => this.insert(userId, dto),
+    });
+  }
+
+  private async ownerOf(id: string): Promise<string | null> {
+    const row = await this.transactionsRepository.findOne({
+      where: { id },
+      select: { id: true, userId: true },
+    });
+    return row?.userId ?? null;
+  }
+
+  private async insert(userId: string, dto: CreateTransactionDto): Promise<Transaction> {
     const transactionId = await this.dataSource.transaction(async (manager) => {
       if (dto.wagonId) await this.assertWagonOwned(manager, userId, dto.wagonId);
 
@@ -71,10 +82,10 @@ export class TransactionsService {
 
       const repo = manager.getRepository(Transaction);
       const transaction = repo.create({
+        ...(dto.id ? { id: dto.id } : {}),
         userId,
         type: dto.type,
         amount: money(dto.amount),
-        currency: dto.currency ?? Currency.DOLLAR,
         date: dto.date,
         contactId,
         wagonId: dto.wagonId ?? null,
@@ -84,7 +95,7 @@ export class TransactionsService {
       });
 
       await this.applyBalanceEffect(manager, userId, transaction);
-      await this.applyCashEffect(manager, userId, transaction);
+      this.applyCashEffect(transaction);
       const saved = await repo.save(transaction);
       return saved.id;
     });
@@ -149,44 +160,31 @@ export class TransactionsService {
     return paginate(items, total, filter);
   }
 
+  /**
+   * Kassa by day: every cash movement in the month, manual or wagon-generated, so
+   * the totals reconcile with the Kassa hero. Debt-only operations are not cash
+   * and are left out; they show on each contact's page.
+   */
   async monthSummary(userId: string, dto: MonthSummaryDto): Promise<MonthSummary> {
-    const settings = await this.dataSource
-      .getRepository(Settings)
-      .findOneByOrFail({ userId });
-
     const monthStart = `${dto.year}-${String(dto.month).padStart(2, '0')}-01`;
-
-    const primaryAmount = `
-      CASE WHEN transaction.currency = :primaryCurrency
-           THEN transaction.amount
-           ELSE ROUND(transaction.amount / :exchangeRate, 2)
-      END`;
 
     const rows = await this.transactionsRepository
       .createQueryBuilder('transaction')
       .select('transaction.date::text', 'date')
       .addSelect(
-        `COALESCE(SUM(${primaryAmount}) FILTER (WHERE transaction.type = 'income'), 0)`,
+        'COALESCE(SUM(transaction.cash_applied_amount) FILTER (WHERE transaction.cash_applied_amount > 0), 0)',
         'income',
       )
       .addSelect(
-        `COALESCE(SUM(${primaryAmount}) FILTER (WHERE transaction.type = 'expense'), 0)`,
+        'COALESCE(-SUM(transaction.cash_applied_amount) FILTER (WHERE transaction.cash_applied_amount < 0), 0)',
         'expense',
-      )
-      .addSelect(
-        `COALESCE(SUM(${primaryAmount}) FILTER (WHERE transaction.type = 'other'), 0)`,
-        'other',
       )
       .addSelect('COUNT(*)', 'count')
       .where('transaction.user_id = :userId', { userId })
-      .andWhere('transaction.source = :manual', { manual: TransactionSource.MANUAL })
+      .andWhere('transaction.cash_applied_amount IS NOT NULL')
       .andWhere('transaction.date >= :monthStart::date', { monthStart })
       .andWhere("transaction.date < :monthStart::date + interval '1 month'", {
         monthStart,
-      })
-      .setParameters({
-        primaryCurrency: settings.primaryCurrency,
-        exchangeRate: settings.exchangeRate,
       })
       .groupBy('transaction.date')
       .orderBy('transaction.date', 'ASC')
@@ -194,7 +192,6 @@ export class TransactionsService {
         date: string;
         income: string;
         expense: string;
-        other: string;
         count: string;
       }>();
 
@@ -205,7 +202,6 @@ export class TransactionsService {
         date: typeof row.date === 'string' ? row.date : formatDate(row.date),
         income,
         expense,
-        other: money(row.other),
         net: money(income - expense),
         count: parseInt(row.count, 10),
       };
@@ -218,7 +214,6 @@ export class TransactionsService {
       month: dto.month,
       income,
       expense,
-      other: money(days.reduce((sum, d) => sum + d.other, 0)),
       net: money(income - expense),
       days,
     };
@@ -285,7 +280,7 @@ export class TransactionsService {
       }
 
       transaction.affectsCash = affectsCash;
-      await this.applyCashEffect(manager, userId, transaction);
+      this.applyCashEffect(transaction);
       await repo.save(transaction);
     });
 
@@ -321,12 +316,15 @@ export class TransactionsService {
         .getOne();
       if (!transaction) throw new NotFoundException('Transaction not found');
       this.assertEditable(transaction);
+      await this.ledger.lockContacts(manager, userId, [
+        transaction.contactId,
+        dto.contactId,
+      ]);
 
       await this.reverseBalanceEffect(manager, userId, transaction);
 
       if (dto.type !== undefined) transaction.type = dto.type;
       if (dto.amount !== undefined) transaction.amount = money(dto.amount);
-      if (dto.currency !== undefined) transaction.currency = dto.currency;
       if (dto.date !== undefined) transaction.date = dto.date;
       if (dto.contactId !== undefined) {
         transaction.contactId = dto.contactId;
@@ -351,7 +349,7 @@ export class TransactionsService {
       }
 
       await this.applyBalanceEffect(manager, userId, transaction);
-      await this.applyCashEffect(manager, userId, transaction);
+      this.applyCashEffect(transaction);
       await repo.save(transaction);
     });
 
@@ -394,36 +392,21 @@ export class TransactionsService {
     if (!contact) throw new NotFoundException('Contact not found');
     if (transaction.type === TransactionType.OTHER || !transaction.affectsBalance) return;
 
-    const settings = await manager.getRepository(Settings).findOneByOrFail({ userId });
-    const primaryAmount = this.ledger.toPrimary(
-      transaction.amount,
-      transaction.currency,
-      settings,
-    );
-    const delta =
-      transaction.type === TransactionType.INCOME ? -primaryAmount : primaryAmount;
+    const amount = money(transaction.amount);
+    const delta = transaction.type === TransactionType.INCOME ? -amount : amount;
 
     await this.ledger.applyDelta(manager, contact, delta);
     transaction.balanceAppliedAmount = delta;
   }
 
-  private async applyCashEffect(
-    manager: EntityManager,
-    userId: string,
-    transaction: Transaction,
-  ): Promise<void> {
+  private applyCashEffect(transaction: Transaction): void {
     transaction.cashAppliedAmount = null;
     if (!transaction.affectsCash) return;
     if (transaction.type === TransactionType.OTHER) return;
 
-    const settings = await manager.getRepository(Settings).findOneByOrFail({ userId });
-    const primaryAmount = this.ledger.toPrimary(
-      transaction.amount,
-      transaction.currency,
-      settings,
-    );
+    const amount = money(transaction.amount);
     transaction.cashAppliedAmount =
-      transaction.type === TransactionType.INCOME ? primaryAmount : -primaryAmount;
+      transaction.type === TransactionType.INCOME ? amount : -amount;
   }
 
   private async reverseBalanceEffect(

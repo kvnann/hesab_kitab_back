@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -9,6 +10,7 @@ import {
   createTestApp,
   registerUser,
 } from './utils/test-app';
+import { todayIso } from '../src/common/utils/date.util';
 
 async function contactBalance(
   app: INestApplication<App>,
@@ -245,7 +247,7 @@ describe('Wagons (e2e)', () => {
     const cash = await authed(app, user).get('/api/v1/transactions/cash').expect(200);
     expect(cash.body).toMatchObject({ income: 0, expense: 0, net: 0 });
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const day = await authed(app, user)
       .get(`/api/v1/transactions?date=${today}&source=manual`)
       .expect(200);
@@ -598,7 +600,7 @@ describe('Wagons (e2e)', () => {
 
   it('stamps the date each time the wagon reaches a location', async () => {
     const user = await registerUser(app);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
 
     const wagon = await authed(app, user)
       .post('/api/v1/wagons')
@@ -634,7 +636,7 @@ describe('Wagons (e2e)', () => {
 
   it('keeps earlier stamps when the wagon goes back', async () => {
     const user = await registerUser(app);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const wagon = await authed(app, user)
       .post('/api/v1/wagons')
       .send({ name: '741', buyVolume: 1, buyPrice: 1, location: 'iran' })
@@ -792,21 +794,6 @@ describe('Wagons (e2e)', () => {
     expect(await contactBalance(app, user, 'Cash Seller')).toBe(0);
   });
 
-  it('converts manat wagons into the primary (dollar) balance using the rate', async () => {
-    const user = await registerUser(app);
-    await authed(app, user)
-      .post('/api/v1/wagons')
-      .send({
-        name: 'Manat wagon',
-        currency: 'manat',
-        sellVolume: 100,
-        sellPrice: 17,
-        soldTo: 'AZN Buyer',
-      })
-      .expect(201);
-    expect(await contactBalance(app, user, 'AZN Buyer')).toBe(1000);
-  });
-
   it('reverses balances when a wagon is deleted', async () => {
     const user = await registerUser(app);
     const wagon = await authed(app, user)
@@ -870,24 +857,18 @@ describe('Wagons (e2e)', () => {
     expect(await contactBalance(app, user, 'B')).toBe(1100);
   });
 
-  it('archiving after an exchange-rate change does not shift balances', async () => {
+  it('archiving and renaming do not shift balances', async () => {
     const user = await registerUser(app);
     const wagon = await authed(app, user)
       .post('/api/v1/wagons')
       .send({
         name: 'Rate wagon',
-        currency: 'manat',
         sellVolume: 100,
-        sellPrice: 17,
+        sellPrice: 10,
         soldTo: 'Rate Buyer',
       })
       .expect(201);
     expect(await contactBalance(app, user, 'Rate Buyer')).toBe(1000);
-
-    await authed(app, user)
-      .patch('/api/v1/settings')
-      .send({ exchangeRate: 2 })
-      .expect(200);
 
     await authed(app, user)
       .patch(`/api/v1/wagons/${wagon.body.id}`)
@@ -919,5 +900,139 @@ describe('Wagons (e2e)', () => {
 
     await authed(app, other).get(`/api/v1/wagons/${wagon.body.id}`).expect(404);
     await authed(app, other).delete(`/api/v1/wagons/${wagon.body.id}`).expect(404);
+  });
+
+  it('keeps the id and date of a wagon row when the wagon is edited', async () => {
+    const user = await registerUser(app);
+    const wagon = await authed(app, user)
+      .post('/api/v1/wagons')
+      .send({
+        name: '800',
+        buyVolume: 10,
+        buyPrice: 100,
+        boughtFrom: 'Etibar',
+        customsExpense: 50,
+      })
+      .expect(201);
+    const dataSource = app.get(DataSource);
+    await dataSource.query(
+      `UPDATE transactions SET date = '2026-10-05' WHERE wagon_id = $1 AND source = 'wagon'`,
+      [wagon.body.id],
+    );
+    const before = await authed(app, user)
+      .get(`/api/v1/transactions?wagonId=${wagon.body.id}`)
+      .expect(200);
+    expect(before.body.items).toHaveLength(2);
+
+    await authed(app, user)
+      .patch(`/api/v1/wagons/${wagon.body.id}`)
+      .send({ name: '801' })
+      .expect(200);
+    await authed(app, user)
+      .patch(`/api/v1/wagons/${wagon.body.id}`)
+      .send({ buyPrice: 120, customsExpense: 60 })
+      .expect(200);
+
+    const after = await authed(app, user)
+      .get(`/api/v1/transactions?wagonId=${wagon.body.id}`)
+      .expect(200);
+    const byId = (items: { id: string }[]) =>
+      [...items].sort((a, b) => a.id.localeCompare(b.id));
+    expect(byId(after.body.items).map((row: { id: string }) => row.id)).toEqual(
+      byId(before.body.items).map((row: { id: string }) => row.id),
+    );
+    for (const row of after.body.items) expect(row.date).toBe('2026-10-05');
+    const buy = after.body.items.find((row: { wagonSide: string }) => row.wagonSide === 'buy');
+    expect(buy).toMatchObject({ amount: 1200, description: 'Mal alışı - 801' });
+    expect(await contactBalance(app, user, 'Etibar')).toBe(-1200);
+  });
+
+  it('dates a side that appears later with today, in Baku time', async () => {
+    const user = await registerUser(app);
+    const wagon = await authed(app, user)
+      .post('/api/v1/wagons')
+      .send({ name: '802', buyVolume: 1, buyPrice: 100 })
+      .expect(201);
+    await authed(app, user)
+      .patch(`/api/v1/wagons/${wagon.body.id}`)
+      .send({ sellVolume: 1, sellPrice: 150, soldTo: 'Namiq' })
+      .expect(200);
+    const rows = await authed(app, user)
+      .get(`/api/v1/transactions?wagonId=${wagon.body.id}`)
+      .expect(200);
+    expect(rows.body.items).toHaveLength(1);
+    expect(rows.body.items[0].date).toBe(todayIso());
+  });
+
+  it('creates a wagon once per client id, even when the upload is retried', async () => {
+    const user = await registerUser(app);
+    const id = randomUUID();
+    const body = { id, name: '803', buyVolume: 10, buyPrice: 10, boughtFrom: 'Once' };
+
+    const first = await authed(app, user).post('/api/v1/wagons').send(body).expect(201);
+    const second = await authed(app, user).post('/api/v1/wagons').send(body).expect(201);
+    expect(first.body.id).toBe(id);
+    expect(second.body.id).toBe(id);
+    expect(await contactBalance(app, user, 'Once')).toBe(-100);
+    const open = await authed(app, user).get('/api/v1/wagons?status=open').expect(200);
+    expect(open.body).toHaveLength(1);
+
+    const stranger = await registerUser(app);
+    await authed(app, stranger).post('/api/v1/wagons').send(body).expect(409);
+  });
+
+  it('keeps a wagon cash row when its contact is deleted', async () => {
+    const user = await registerUser(app);
+    const wagon = await authed(app, user)
+      .post('/api/v1/wagons')
+      .send({
+        name: '804',
+        sellVolume: 100,
+        sellPrice: 10,
+        soldTo: 'Payer',
+        sellThroughCash: true,
+      })
+      .expect(201);
+    const contacts = await authed(app, user).get('/api/v1/contacts').expect(200);
+    const payer = contacts.body.find((c: { name: string }) => c.name === 'Payer');
+    await authed(app, user)
+      .post('/api/v1/transactions')
+      .send({ type: 'income', amount: 1000, date: '2026-07-01', contactId: payer.id })
+      .expect(201);
+    expect((await authed(app, user).get('/api/v1/transactions/cash')).body.net).toBe(1000);
+
+    await authed(app, user).delete(`/api/v1/contacts/${payer.id}`).expect(204);
+    expect((await authed(app, user).get('/api/v1/transactions/cash')).body.net).toBe(1000);
+
+    await authed(app, user)
+      .patch(`/api/v1/wagons/${wagon.body.id}`)
+      .send({ name: '804b' })
+      .expect(200);
+    expect((await authed(app, user).get('/api/v1/transactions/cash')).body.net).toBe(1000);
+    const rows = await authed(app, user)
+      .get(`/api/v1/transactions?wagonId=${wagon.body.id}`)
+      .expect(200);
+    expect(rows.body.items).toHaveLength(1);
+    expect(rows.body.items[0]).toMatchObject({
+      contactId: null,
+      description: 'Mal satışı - 804b',
+      cashAppliedAmount: 1000,
+    });
+  });
+
+  it('counts customs paid through cash in the month summary', async () => {
+    const user = await registerUser(app);
+    await authed(app, user)
+      .post('/api/v1/wagons')
+      .send({ name: '805', buyVolume: 1, buyPrice: 100, customsExpense: 300 })
+      .expect(201);
+    const [year, month] = todayIso().split('-').map(Number);
+    const summary = await authed(app, user)
+      .get(`/api/v1/transactions/summary?year=${year}&month=${month}`)
+      .expect(200);
+    expect(summary.body.expense).toBe(300);
+    expect(summary.body.days).toEqual([
+      { date: todayIso(), income: 0, expense: 300, net: -300, count: 1 },
+    ]);
   });
 });

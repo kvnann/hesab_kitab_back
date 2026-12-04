@@ -27,14 +27,3 @@ export function add(a: number | string, b: number | string): number {
 export function sub(a: number | string, b: number | string): number {
   return money(new Big(a).minus(new Big(b)));
 }
-
-export function convert(
-  amount: number | string,
-  rate: number | string,
-  direction: 'toPrimary' | 'toSecondary',
-): number {
-  const big = new Big(amount);
-  return direction === 'toSecondary'
-    ? money(big.times(new Big(rate)))
-    : money(big.div(new Big(rate)));
-}

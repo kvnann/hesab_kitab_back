@@ -26,14 +26,6 @@ describe('Auth (e2e)', () => {
     expect(me.body.password_hash).toBeUndefined();
   });
 
-  it('creates default settings at signup', async () => {
-    const user = await registerUser(app);
-    const settings = await authed(app, user).get('/api/v1/settings').expect(200);
-    expect(settings.body.primaryCurrency).toBe('dollar');
-    expect(settings.body.secondaryCurrency).toBe('manat');
-    expect(settings.body.exchangeRate).toBe(1.7);
-  });
-
   it('rejects duplicate usernames with 409', async () => {
     const user = await registerUser(app);
     await request(app.getHttpServer())

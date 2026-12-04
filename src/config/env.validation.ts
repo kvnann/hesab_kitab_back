@@ -22,6 +22,13 @@ export const envValidationSchema = Joi.object({
 
   ENCRYPTION_KEY: Joi.string().hex().length(64).required(),
 
+  APP_TIMEZONE: Joi.string()
+    .default('Asia/Baku')
+    .custom((value: string) => {
+      new Intl.DateTimeFormat('en-US', { timeZone: value });
+      return value;
+    }, 'IANA time zone'),
+
   SUPPORT_EMAIL: Joi.string().email().allow('').optional(),
 
   THROTTLE_LIMIT: Joi.number().integer().min(1).default(120),

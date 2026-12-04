@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { add, buyTotal, convert, money, sellTotal, sub } from './decimal.util';
+import { add, buyTotal, money, sellTotal, sub } from './decimal.util';
 
 describe('decimal.util', () => {
   it('rounds money to 2 decimals (half-up)', () => {
@@ -31,11 +31,5 @@ describe('decimal.util', () => {
     expect(add(0.1, 0.2)).toBe(0.3);
     expect(sub(1, 0.9)).toBe(0.1);
     expect(add(-41000, 40000)).toBe(-1000);
-  });
-
-  it('converts between primary and secondary currencies', () => {
-    expect(convert(1000, 1.7, 'toSecondary')).toBe(1700);
-    expect(convert(1000, 1.7, 'toPrimary')).toBe(588.24);
-    expect(convert(1700, 1.7, 'toPrimary')).toBe(1000);
   });
 });

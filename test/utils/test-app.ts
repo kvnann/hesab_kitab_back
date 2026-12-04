@@ -1,6 +1,7 @@
 import './env';
 import { ClassSerializerInterceptor, INestApplication, ValidationPipe } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'crypto';
 import { App } from 'supertest/types';
@@ -11,6 +12,7 @@ import { AppModule } from '../../src/app.module';
 import {
   GLOBAL_PREFIX,
   GLOBAL_PREFIX_EXCLUDE,
+  JSON_BODY_LIMIT,
 } from '../../src/common/http/global-prefix';
 
 export interface TestUser {
@@ -23,9 +25,10 @@ export interface TestUser {
 
 export async function createTestApp(): Promise<INestApplication<App>> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication<INestApplication<App>>();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
 
   app.setGlobalPrefix(GLOBAL_PREFIX, { exclude: GLOBAL_PREFIX_EXCLUDE });
+  app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

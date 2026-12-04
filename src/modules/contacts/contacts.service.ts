@@ -117,7 +117,6 @@ export class ContactsService {
     const contact = await this.findOne(userId, id);
     if (dto.name !== undefined) contact.name = this.requireName(dto.name);
     if (dto.phone !== undefined) contact.phone = dto.phone;
-    if (dto.owesUs !== undefined) contact.owesUs = money(dto.owesUs);
     if (dto.description !== undefined) contact.description = dto.description;
     return this.contactsRepository.save(contact);
   }
@@ -128,12 +127,40 @@ export class ContactsService {
     return trimmed;
   }
 
+  /**
+   * Deletes a settled contact. Debt-only rows go with it, but rows that moved cash
+   * stay in Kassa: the money really changed hands. They are unlinked and keep the
+   * contact's name in their note so they still say who it was.
+   */
   async remove(userId: string, id: string): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
-      const exists = await manager.getRepository(Contact).existsBy({ id, userId });
-      if (!exists) throw new NotFoundException('Contact not found');
+      const contact = await manager
+        .getRepository(Contact)
+        .createQueryBuilder('contact')
+        .setLock('pessimistic_write')
+        .where('contact.id = :id AND contact.user_id = :userId', { id, userId })
+        .getOne();
+      if (!contact) throw new NotFoundException('Contact not found');
+      if (Number(contact.owesUs) !== 0) {
+        throw new BadRequestException(
+          'Only a contact with a zero balance can be deleted. Reset the balance first.',
+        );
+      }
 
+      await manager.query(
+        `UPDATE "transactions"
+            SET "contact_id" = NULL,
+                "balance_applied_amount" = NULL,
+                "description" = CASE
+                  WHEN "source" = 'wagon' THEN "description"
+                  WHEN COALESCE(btrim("description"), '') = '' THEN $3
+                  ELSE $3 || ' · ' || "description"
+                END
+          WHERE "user_id" = $1 AND "contact_id" = $2 AND "cash_applied_amount" IS NOT NULL`,
+        [userId, id, contact.name],
+      );
       await manager.getRepository(Transaction).delete({ userId, contactId: id });
+
       const wagons = manager.getRepository(Wagon);
       await wagons.update({ userId, boughtFromContactId: id }, { buyAppliedAmount: null });
       await wagons.update({ userId, soldToContactId: id }, { sellAppliedAmount: null });

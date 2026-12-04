@@ -5,26 +5,42 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsIn,
   IsOptional,
+  IsUUID,
   IsPositive,
   IsString,
   MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
-import { Currency, WagonLocation, WagonStatus } from '../../../common/enums';
+import { WagonLocation, WagonStatus } from '../../../common/enums';
 
 export class CreateWagonDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Client-generated id. Sending the same id again returns the existing record ' +
+      'instead of creating a duplicate, so offline uploads can be retried safely.',
+  })
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @ApiProperty({ example: 'Vaqon No. 676', maxLength: 100 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   name!: string;
 
-  @ApiPropertyOptional({ enum: Currency, default: Currency.DOLLAR })
+  @ApiPropertyOptional({
+    enum: ['dollar'],
+    deprecated: true,
+    description: 'Ignored. Accepted for app builds that still send it; money is USD only.',
+  })
   @IsOptional()
-  @IsEnum(Currency)
-  currency?: Currency;
+  @IsIn(['dollar'])
+  currency?: 'dollar';
 
   @ApiPropertyOptional({ enum: WagonStatus, default: WagonStatus.OPEN })
   @IsOptional()
@@ -159,10 +175,14 @@ export class UpdateWagonDto {
   @MaxLength(100)
   name?: string;
 
-  @ApiPropertyOptional({ enum: Currency })
+  @ApiPropertyOptional({
+    enum: ['dollar'],
+    deprecated: true,
+    description: 'Ignored. Accepted for app builds that still send it; money is USD only.',
+  })
   @IsOptional()
-  @IsEnum(Currency)
-  currency?: Currency;
+  @IsIn(['dollar'])
+  currency?: 'dollar';
 
   @ApiPropertyOptional({ enum: WagonStatus })
   @IsOptional()

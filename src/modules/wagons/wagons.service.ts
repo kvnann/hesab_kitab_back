@@ -6,16 +6,16 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import {
-  Currency,
   TransactionSource,
   TransactionType,
   WagonLocation,
   WagonSide,
   WagonStatus,
 } from '../../common/enums';
+import { createOnce } from '../../common/utils/client-id.util';
+import { todayIso } from '../../common/utils/date.util';
 import { buyTotal, sellTotal } from '../../common/utils/decimal.util';
 import { ContactLedgerService } from '../contacts/contact-ledger.service';
-import { Settings } from '../settings/entities/settings.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { CreateWagonDto, ListWagonsDto, UpdateWagonDto } from './dto/wagon.dto';
 import { Wagon } from './entities/wagon.entity';
@@ -32,13 +32,28 @@ export class WagonsService {
   async create(userId: string, dto: CreateWagonDto): Promise<Wagon> {
     this.assertSidePairs(dto.buyVolume ?? null, dto.buyPrice ?? null, dto.sellVolume ?? null, dto.sellPrice ?? null);
 
+    return createOnce({
+      userId,
+      clientId: dto.id,
+      ownerOf: async (id) => {
+        const row = await this.wagonsRepository.findOne({
+          where: { id },
+          select: { id: true, userId: true },
+        });
+        return row?.userId ?? null;
+      },
+      load: (id) => this.findOne(userId, id),
+      create: () => this.insert(userId, dto),
+    });
+  }
+
+  private async insert(userId: string, dto: CreateWagonDto): Promise<Wagon> {
     const wagonId = await this.dataSource.transaction(async (manager) => {
-      const settings = await this.getSettings(manager, userId);
       const repo = manager.getRepository(Wagon);
       const wagon = repo.create({
+        ...(dto.id ? { id: dto.id } : {}),
         userId,
         name: dto.name.trim(),
-        currency: dto.currency ?? Currency.DOLLAR,
         status: dto.status,
         buyVolume: dto.buyVolume ?? null,
         buyPrice: dto.buyPrice ?? null,
@@ -48,7 +63,7 @@ export class WagonsService {
         sellThroughCash: dto.sellThroughCash ?? false,
         customsThroughCash: dto.customsThroughCash ?? true,
         location: dto.location ?? undefined,
-        locationDates: { [dto.location ?? WagonLocation.RUSSIA]: toIsoDate(new Date()) },
+        locationDates: { [dto.location ?? WagonLocation.RUSSIA]: todayIso() },
         archivedAt: dto.status === WagonStatus.CLOSED ? new Date() : null,
         description: dto.description ?? null,
       });
@@ -61,11 +76,7 @@ export class WagonsService {
         );
         wagon.boughtFromContactId = contact.id;
         if (dto.applyBuyToBalance !== false) {
-          const delta = -this.ledger.toPrimary(
-            buyTotal(wagon.buyVolume as number, wagon.buyPrice as number),
-            wagon.currency,
-            settings,
-          );
+          const delta = -buyTotal(wagon.buyVolume as number, wagon.buyPrice as number);
           await this.ledger.applyDelta(manager, contact, delta);
           wagon.buyAppliedAmount = delta;
         }
@@ -75,11 +86,7 @@ export class WagonsService {
         const contact = await this.ledger.findOrCreateByName(manager, userId, dto.soldTo);
         wagon.soldToContactId = contact.id;
         if (dto.applySellToBalance !== false) {
-          const delta = this.ledger.toPrimary(
-            sellTotal(wagon.sellVolume as number, wagon.sellPrice as number),
-            wagon.currency,
-            settings,
-          );
+          const delta = sellTotal(wagon.sellVolume as number, wagon.sellPrice as number);
           await this.ledger.applyDelta(manager, contact, delta);
           wagon.sellAppliedAmount = delta;
         }
@@ -163,7 +170,10 @@ export class WagonsService {
         return;
       }
 
-      const settings = await this.getSettings(manager, userId);
+      await this.ledger.lockContacts(manager, userId, [
+        wagon.boughtFromContactId,
+        wagon.soldToContactId,
+      ]);
       const hadBuySide = this.hasBuySide(wagon);
       const hadSellSide = this.hasSellSide(wagon);
       const hadBuyContact = wagon.boughtFromContactId !== null;
@@ -173,7 +183,6 @@ export class WagonsService {
       await this.reverseSide(manager, userId, wagon, 'sell');
 
       if (dto.name !== undefined) wagon.name = dto.name.trim();
-      if (dto.currency !== undefined) wagon.currency = dto.currency;
       if (dto.status !== undefined) this.applyStatus(wagon, dto.status);
       if (dto.location !== undefined) this.applyLocation(wagon, dto.location);
       if (dto.description !== undefined) wagon.description = dto.description;
@@ -243,11 +252,7 @@ export class WagonsService {
           wagon.boughtFromContactId,
         );
         if (contact) {
-          const delta = -this.ledger.toPrimary(
-            buyTotal(wagon.buyVolume as number, wagon.buyPrice as number),
-            wagon.currency,
-            settings,
-          );
+          const delta = -buyTotal(wagon.buyVolume as number, wagon.buyPrice as number);
           await this.ledger.applyDelta(manager, contact, delta);
           wagon.buyAppliedAmount = delta;
         }
@@ -262,11 +267,7 @@ export class WagonsService {
           wagon.soldToContactId,
         );
         if (contact) {
-          const delta = this.ledger.toPrimary(
-            sellTotal(wagon.sellVolume as number, wagon.sellPrice as number),
-            wagon.currency,
-            settings,
-          );
+          const delta = sellTotal(wagon.sellVolume as number, wagon.sellPrice as number);
           await this.ledger.applyDelta(manager, contact, delta);
           wagon.sellAppliedAmount = delta;
         }
@@ -290,6 +291,10 @@ export class WagonsService {
         .where('wagon.id = :id AND wagon.user_id = :userId', { id, userId })
         .getOne();
       if (!wagon) throw new NotFoundException('Wagon not found');
+      await this.ledger.lockContacts(manager, userId, [
+        wagon.boughtFromContactId,
+        wagon.soldToContactId,
+      ]);
 
       await this.reverseSide(manager, userId, wagon, 'buy');
       await this.reverseSide(manager, userId, wagon, 'sell');
@@ -302,6 +307,11 @@ export class WagonsService {
     });
   }
 
+  /**
+   * Brings one side's ledger row in line with the wagon. An existing row is updated
+   * in place, so it keeps its id and the date it was first recorded; only a side
+   * that appears for the first time gets today's date.
+   */
   private async syncSideTransaction(
     manager: EntityManager,
     userId: string,
@@ -310,38 +320,45 @@ export class WagonsService {
   ): Promise<void> {
     const repo = manager.getRepository(Transaction);
     const spec = LEDGER_SIDES[side];
-    const contactId = spec.contactId(wagon);
     const amount = spec.amount(wagon);
-    const description = `${spec.prefix} - ${wagon.name}`;
 
-    const existing = await repo.find({
-      where: { userId, wagonId: wagon.id, source: TransactionSource.WAGON },
-    });
-    const mine = existing.filter((row) => row.wagonSide === spec.side);
-    if (mine.length > 0) {
-      await repo.delete(mine.map((row) => row.id));
-    }
-
-    if (!spec.shouldExist(wagon) || !amount) return;
-
-    await repo.save(
-      repo.create({
+    const [current, ...duplicates] = await repo.find({
+      where: {
         userId,
-        type: spec.type,
-        amount,
-        currency: wagon.currency,
-        date: toIsoDate(new Date()),
-        contactId,
         wagonId: wagon.id,
-        description,
-        affectsBalance: false,
-        balanceAppliedAmount: null,
         source: TransactionSource.WAGON,
         wagonSide: spec.side,
-        affectsCash: spec.throughCash(wagon),
-        cashAppliedAmount: spec.throughCash(wagon) ? spec.cashSign * amount : null,
-      }),
-    );
+      },
+      order: { createdAt: 'ASC' },
+    });
+    if (duplicates.length > 0) {
+      await repo.delete(duplicates.map((row) => row.id));
+    }
+
+    if (!spec.shouldExist(wagon) || !amount) {
+      if (current) await repo.delete(current.id);
+      return;
+    }
+
+    const throughCash = spec.throughCash(wagon);
+    const row =
+      current ??
+      repo.create({
+        userId,
+        wagonId: wagon.id,
+        source: TransactionSource.WAGON,
+        wagonSide: spec.side,
+        date: todayIso(),
+        affectsBalance: false,
+        balanceAppliedAmount: null,
+      });
+    row.type = spec.type;
+    row.amount = amount;
+    row.contactId = spec.contactId(wagon);
+    row.description = `${spec.prefix} - ${wagon.name}`;
+    row.affectsCash = throughCash;
+    row.cashAppliedAmount = throughCash ? spec.cashSign * amount : null;
+    await repo.save(row);
   }
 
   private applyLocation(wagon: Wagon, location: WagonLocation): void {
@@ -349,7 +366,7 @@ export class WagonsService {
     wagon.location = location;
     wagon.locationDates = {
       ...wagon.locationDates,
-      [location]: toIsoDate(new Date()),
+      [location]: todayIso(),
     };
   }
 
@@ -376,12 +393,6 @@ export class WagonsService {
     }
   }
 
-  private async getSettings(manager: EntityManager, userId: string): Promise<Settings> {
-    const settings = await manager.getRepository(Settings).findOneBy({ userId });
-    if (!settings) throw new NotFoundException('Settings not found');
-    return settings;
-  }
-
   private touchesBalance(dto: UpdateWagonDto): boolean {
     return (
       dto.buyVolume !== undefined ||
@@ -393,8 +404,7 @@ export class WagonsService {
       dto.soldTo !== undefined ||
       dto.applySellToBalance !== undefined ||
       dto.customsExpense !== undefined ||
-      dto.customsThroughCash !== undefined ||
-      dto.currency !== undefined
+      dto.customsThroughCash !== undefined
     );
   }
 
@@ -433,13 +443,6 @@ export class WagonsService {
   }
 }
 
-function toIsoDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 type WagonLedgerSide = 'buy' | 'sell' | 'customs';
 
 interface LedgerSideSpec {
@@ -453,12 +456,19 @@ interface LedgerSideSpec {
   cashSign: -1 | 1;
 }
 
-function sideHasBalance(
+/**
+ * A buy/sell side has a ledger row while it bills a contact, or while it moved
+ * cash: cash that left the drawer stays recorded even if the contact is deleted.
+ */
+function sideHasRow(
   contactId: string | null,
   applied: number | null,
   amount: number | null,
+  throughCash: boolean,
 ): boolean {
-  return Boolean(contactId) && applied !== null && applied !== 0 && Boolean(amount);
+  if (!amount) return false;
+  if (throughCash) return true;
+  return Boolean(contactId) && applied !== null && applied !== 0;
 }
 
 const LEDGER_SIDES: Record<WagonLedgerSide, LedgerSideSpec> = {
@@ -469,7 +479,12 @@ const LEDGER_SIDES: Record<WagonLedgerSide, LedgerSideSpec> = {
     amount: (wagon) => wagon.buyTotal,
     type: TransactionType.INCOME,
     shouldExist: (wagon) =>
-      sideHasBalance(wagon.boughtFromContactId, wagon.buyAppliedAmount, wagon.buyTotal),
+      sideHasRow(
+        wagon.boughtFromContactId,
+        wagon.buyAppliedAmount,
+        wagon.buyTotal,
+        wagon.buyThroughCash,
+      ),
     throughCash: (wagon) => wagon.buyThroughCash,
     cashSign: -1,
   },
@@ -480,7 +495,12 @@ const LEDGER_SIDES: Record<WagonLedgerSide, LedgerSideSpec> = {
     amount: (wagon) => wagon.sellTotal,
     type: TransactionType.EXPENSE,
     shouldExist: (wagon) =>
-      sideHasBalance(wagon.soldToContactId, wagon.sellAppliedAmount, wagon.sellTotal),
+      sideHasRow(
+        wagon.soldToContactId,
+        wagon.sellAppliedAmount,
+        wagon.sellTotal,
+        wagon.sellThroughCash,
+      ),
     throughCash: (wagon) => wagon.sellThroughCash,
     cashSign: 1,
   },

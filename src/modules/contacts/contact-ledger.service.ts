@@ -1,8 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
-import { Currency } from '../../common/enums';
-import { add, convert, money } from '../../common/utils/decimal.util';
-import { Settings } from '../settings/entities/settings.entity';
+import { EntityManager, In } from 'typeorm';
+import { add } from '../../common/utils/decimal.util';
 import { Contact } from './entities/contact.entity';
 
 @Injectable()
@@ -19,6 +17,27 @@ export class ContactLedgerService {
       .where('contact.id = :contactId', { contactId })
       .andWhere('contact.user_id = :userId', { userId })
       .getOne();
+  }
+
+  /**
+   * Locks several contacts at once, always in id order, so two transactions that
+   * touch the same pair of contacts cannot deadlock by locking them in opposite
+   * orders. Call it before any per-contact lock in the same DB transaction.
+   */
+  async lockContacts(
+    manager: EntityManager,
+    userId: string,
+    contactIds: (string | null | undefined)[],
+  ): Promise<void> {
+    const ids = [...new Set(contactIds.filter((id): id is string => Boolean(id)))].sort();
+    if (ids.length === 0) return;
+    await manager
+      .getRepository(Contact)
+      .createQueryBuilder('contact')
+      .setLock('pessimistic_write')
+      .where({ id: In(ids), userId })
+      .orderBy('contact.id', 'ASC')
+      .getMany();
   }
 
   async findOrCreateByName(
@@ -50,18 +69,5 @@ export class ContactLedgerService {
     if (delta === 0) return;
     contact.owesUs = add(contact.owesUs, delta);
     await manager.getRepository(Contact).save(contact);
-  }
-
-  toPrimary(amount: number, currency: Currency, settings: Settings): number {
-    if ((currency as string) === (settings.primaryCurrency as string)) {
-      return money(amount);
-    }
-    if ((currency as string) === (settings.secondaryCurrency as string)) {
-      return convert(amount, settings.exchangeRate, 'toPrimary');
-    }
-    throw new BadRequestException(
-      `No exchange rate configured between '${currency}' and your primary currency ` +
-        `'${settings.primaryCurrency}'. Update your settings first.`,
-    );
   }
 }

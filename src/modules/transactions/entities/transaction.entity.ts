@@ -9,7 +9,6 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import {
-  Currency,
   TransactionSource,
   TransactionType,
   WagonSide,
@@ -44,9 +43,6 @@ export class Transaction {
     transformer: decimalTransformer,
   })
   amount!: number;
-
-  @Column({ type: 'enum', enum: Currency, enumName: 'currency_enum', default: Currency.DOLLAR })
-  currency!: Currency;
 
   @Column({ type: 'date' })
   date!: string;

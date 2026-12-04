@@ -9,7 +9,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { Currency, WagonLocation, WagonStatus } from '../../../common/enums';
+import { WagonLocation, WagonStatus } from '../../../common/enums';
 import { decimalTransformer } from '../../../common/transformers/decimal.transformer';
 import { buyTotal, sellTotal, sub } from '../../../common/utils/decimal.util';
 import { Contact } from '../../contacts/entities/contact.entity';
@@ -30,9 +30,6 @@ export class Wagon {
 
   @Column({ length: 100 })
   name!: string;
-
-  @Column({ type: 'enum', enum: Currency, enumName: 'currency_enum', default: Currency.DOLLAR })
-  currency!: Currency;
 
   @Column({
     type: 'enum',

@@ -7,6 +7,7 @@ import {
   IsISO8601,
   IsNotEmpty,
   IsNumber,
+  IsIn,
   IsOptional,
   IsPositive,
   IsString,
@@ -17,11 +18,21 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
-import { Currency, TransactionSource, TransactionType } from '../../../common/enums';
+import { TransactionSource, TransactionType } from '../../../common/enums';
 
 const DATE_ONLY = { strict: true } as const;
 
 export class CreateTransactionDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Client-generated id. Sending the same id again returns the existing record ' +
+      'instead of creating a duplicate, so offline uploads can be retried safely.',
+  })
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @ApiProperty({ enum: TransactionType })
   @IsEnum(TransactionType)
   type!: TransactionType;
@@ -32,10 +43,14 @@ export class CreateTransactionDto {
   @IsPositive()
   amount!: number;
 
-  @ApiPropertyOptional({ enum: Currency, default: Currency.DOLLAR })
+  @ApiPropertyOptional({
+    enum: ['dollar'],
+    deprecated: true,
+    description: 'Ignored. Accepted for app builds that still send it; money is USD only.',
+  })
   @IsOptional()
-  @IsEnum(Currency)
-  currency?: Currency;
+  @IsIn(['dollar'])
+  currency?: 'dollar';
 
   @ApiProperty({ example: '2026-07-27', description: 'Calendar date (YYYY-MM-DD)' })
   @IsISO8601(DATE_ONLY)
@@ -100,10 +115,14 @@ export class UpdateTransactionDto {
   @IsPositive()
   amount?: number;
 
-  @ApiPropertyOptional({ enum: Currency })
+  @ApiPropertyOptional({
+    enum: ['dollar'],
+    deprecated: true,
+    description: 'Ignored. Accepted for app builds that still send it; money is USD only.',
+  })
   @IsOptional()
-  @IsEnum(Currency)
-  currency?: Currency;
+  @IsIn(['dollar'])
+  currency?: 'dollar';
 
   @ApiPropertyOptional({ example: '2026-07-27' })
   @IsOptional()

@@ -1,14 +1,3 @@
-export enum Currency {
-  DOLLAR = 'dollar',
-  MANAT = 'manat',
-}
-
-export enum SecondaryCurrency {
-  DOLLAR = 'dollar',
-  MANAT = 'manat',
-  EURO = 'euro',
-}
-
 export enum WagonSide {
   BUY = 'buy',
   SELL = 'sell',
