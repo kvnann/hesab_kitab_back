@@ -25,7 +25,7 @@ export class BackupController {
   @ApiOperation({
     summary: 'Restore an exported backup file into the signed-in, empty account',
   })
-  @ApiBody({ description: 'The JSON file produced by GET /backup (version 1 or 2)' })
+  @ApiBody({ description: 'The JSON file produced by GET /backup (version 1, 2 or 3)' })
   restore(
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: unknown,

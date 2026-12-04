@@ -9,8 +9,8 @@ import {
 import { money } from '../../common/utils/decimal.util';
 
 export const BACKUP_FORMAT = 'hesab-kitab-backup';
-export const BACKUP_VERSION = 2;
-const SUPPORTED_VERSIONS = [1, 2];
+export const BACKUP_VERSION = 3;
+const SUPPORTED_VERSIONS = [1, 2, 3];
 
 export interface BackupContact {
   id: string;
@@ -101,7 +101,8 @@ class Reader {
 
   text(field: string, maxLength: number): string {
     const value = this.row[field];
-    if (typeof value !== 'string' || value.trim().length === 0) this.fail(field, 'is missing');
+    if (typeof value !== 'string' || value.trim().length === 0)
+      this.fail(field, 'is missing');
     if (value.trim().length > maxLength) this.fail(field, `is longer than ${maxLength}`);
     return value.trim();
   }
@@ -143,7 +144,8 @@ class Reader {
 
   oneOf<T extends string>(field: string, values: readonly T[], fallback?: T): T {
     const value = this.row[field];
-    if ((value === null || value === undefined) && fallback !== undefined) return fallback;
+    if ((value === null || value === undefined) && fallback !== undefined)
+      return fallback;
     if (typeof value !== 'string' || !values.includes(value as T)) {
       this.fail(field, `must be one of ${values.join(', ')}`);
     }
@@ -179,7 +181,8 @@ class Reader {
   locationDates(field: string): Partial<Record<WagonLocation, string>> {
     const value = this.row[field];
     if (value === null || value === undefined) return {};
-    if (typeof value !== 'object' || Array.isArray(value)) this.fail(field, 'must be an object');
+    if (typeof value !== 'object' || Array.isArray(value))
+      this.fail(field, 'must be an object');
     const result: Partial<Record<WagonLocation, string>> = {};
     for (const [key, date] of Object.entries(value as Row)) {
       if (!Object.values(WagonLocation).includes(key as WagonLocation)) {
@@ -219,9 +222,11 @@ function uniqueIds(items: { id: string }[], key: string): Set<string> {
 }
 
 /**
- * Validates an exported backup (version 1 or 2) and returns its records in a
+ * Validates an exported backup (version 1, 2 or 3) and returns its records in a
  * shape ready to insert. Fields from version 1 that no longer exist (settings,
- * per-row currency) are ignored. Throws a 400 naming the first bad field.
+ * per-row currency) are ignored, and so are the version 3 extras (`summary`,
+ * `history`) and anything the app adds when saving the file (`device`,
+ * `pendingDrafts`). Throws a 400 naming the first bad field.
  */
 export function parseBackup(body: unknown): ParsedBackup {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) {
@@ -258,7 +263,11 @@ export function parseBackup(body: unknown): ParsedBackup {
       name: read.text('name', 100),
       status: read.oneOf('status', Object.values(WagonStatus), WagonStatus.OPEN),
       archivedAt: read.optionalTimestamp('archivedAt'),
-      location: read.oneOf('location', Object.values(WagonLocation), WagonLocation.RUSSIA),
+      location: read.oneOf(
+        'location',
+        Object.values(WagonLocation),
+        WagonLocation.RUSSIA,
+      ),
       locationDates: read.locationDates('locationDates'),
       buyVolume: read.optionalNumber('buyVolume'),
       buyPrice: read.optionalNumber('buyPrice'),
@@ -291,7 +300,11 @@ export function parseBackup(body: unknown): ParsedBackup {
       contactId: read.ref('contactId', contactIds),
       wagonId: read.ref('wagonId', wagonIds),
       description: read.optionalText('description'),
-      source: read.oneOf('source', Object.values(TransactionSource), TransactionSource.MANUAL),
+      source: read.oneOf(
+        'source',
+        Object.values(TransactionSource),
+        TransactionSource.MANUAL,
+      ),
       wagonSide: read.optionalOneOf('wagonSide', Object.values(WagonSide)),
       affectsBalance: read.boolean('affectsBalance', true),
       balanceAppliedAmount: read.optionalMoney('balanceAppliedAmount'),

@@ -1,12 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { App } from 'supertest/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  authed,
-  closeTestApp,
-  createTestApp,
-  registerUser,
-} from './utils/test-app';
+import { authed, closeTestApp, createTestApp, registerUser } from './utils/test-app';
 
 describe('Backup (e2e)', () => {
   let app: INestApplication<App>;
@@ -44,8 +39,8 @@ describe('Backup (e2e)', () => {
 
     expect(backup.body).toMatchObject({
       format: 'hesab-kitab-backup',
-      version: 2,
-      user: { username: user.username },
+      version: 3,
+      user: { id: user.id, username: user.username },
     });
     expect(typeof backup.body.exportedAt).toBe('string');
     expect(backup.body.contacts).toHaveLength(1);
@@ -59,6 +54,85 @@ describe('Backup (e2e)', () => {
     expect(backup.body.settings).toBeUndefined();
 
     expect(backup.body.contacts[0].phone).toBe('+994 50 123 45 67');
+  });
+
+  it('adds a summary and the recent change history, deleted rows included', async () => {
+    const user = await registerUser(app);
+    const contact = await authed(app, user)
+      .post('/api/v1/contacts')
+      .send({
+        name: 'Tarixçə',
+        phone: '+994 55 111 22 33',
+        direction: 'owes_us',
+        initialBalance: 300,
+      })
+      .expect(201);
+    await authed(app, user)
+      .post('/api/v1/transactions')
+      .send({ type: 'income', amount: 120, date: '2026-10-01', affectsCash: true })
+      .expect(201);
+    const wagon = await authed(app, user)
+      .post('/api/v1/wagons')
+      .send({ name: 'Silinən 1', sellVolume: 2, sellPrice: 50 })
+      .expect(201);
+    await authed(app, user).delete(`/api/v1/wagons/${wagon.body.id}`).expect(204);
+
+    const backup = await authed(app, user).get('/api/v1/backup').expect(200);
+
+    expect(backup.body.summary).toMatchObject({
+      cash: 120,
+      theyOweUs: 300,
+      weOweThem: 0,
+      openWagons: 0,
+      closedWagons: 0,
+      lastOperationDate: '2026-10-01',
+    });
+
+    const { history } = backup.body;
+    expect(history.days).toBe(31);
+    expect(history.truncated).toBe(false);
+    expect(backup.body.counts.historyEntries).toBe(history.entries.length);
+
+    const deleted = history.entries.find(
+      (entry: { table: string; operation: string }) =>
+        entry.table === 'wagons' && entry.operation === 'DELETE',
+    );
+    expect(deleted.rowId).toBe(wagon.body.id);
+    expect(deleted.before).toMatchObject({ name: 'Silinən 1', sell_volume: 2 });
+
+    const contactInsert = history.entries.find(
+      (entry: { rowId: string; operation: string }) =>
+        entry.rowId === contact.body.id && entry.operation === 'INSERT',
+    );
+    expect(contactInsert.after.phone).toBe('+994 55 111 22 33');
+
+    const ids = history.entries.map((entry: { id: string }) => Number(entry.id));
+    expect(ids).toEqual([...ids].sort((a, b) => b - a));
+
+    const raw = JSON.stringify(history);
+    expect(raw).not.toContain('password_hash');
+  });
+
+  it('restores a version 3 file, ignoring the history and the app extras', async () => {
+    const source = await registerUser(app);
+    await authed(app, source).post('/api/v1/contacts').send({ name: 'V3' }).expect(201);
+    const backup = await authed(app, source).get('/api/v1/backup').expect(200);
+    expect(backup.body.history.entries.length).toBeGreaterThan(0);
+
+    const target = await registerUser(app);
+    const restored = await authed(app, target)
+      .post('/api/v1/backup/restore')
+      .send({
+        ...backup.body,
+        device: {
+          savedAt: '2026-12-04T10:00:00.000Z',
+          appVersion: '1.0.0',
+          platform: 'ios 18',
+        },
+        pendingDrafts: [{ kind: 'transaction', body: { amount: 5 } }],
+      })
+      .expect(200);
+    expect(restored.body).toEqual({ contacts: 1, wagons: 0, transactions: 0 });
   });
 
   it('never includes credentials', async () => {
@@ -77,7 +151,10 @@ describe('Backup (e2e)', () => {
     const mine = await registerUser(app);
     const theirs = await registerUser(app);
     await authed(app, mine).post('/api/v1/contacts').send({ name: 'Mine' }).expect(201);
-    await authed(app, theirs).post('/api/v1/contacts').send({ name: 'Theirs' }).expect(201);
+    await authed(app, theirs)
+      .post('/api/v1/contacts')
+      .send({ name: 'Theirs' })
+      .expect(201);
 
     const backup = await authed(app, mine).get('/api/v1/backup').expect(200);
     const names = backup.body.contacts.map((c: { name: string }) => c.name);
@@ -117,7 +194,13 @@ describe('Backup (e2e)', () => {
       .expect(201);
     await api
       .post('/api/v1/transactions')
-      .send({ type: 'income', amount: 75.5, date: '2026-09-28', affectsCash: true, affectsBalance: false })
+      .send({
+        type: 'income',
+        amount: 75.5,
+        date: '2026-09-28',
+        affectsCash: true,
+        affectsBalance: false,
+      })
       .expect(201);
 
     const backup = await api.get('/api/v1/backup').expect(200);
@@ -155,21 +238,31 @@ describe('Backup (e2e)', () => {
     expect(wagons.body[0].id).not.toBe(backup.body.wagons[0].id);
     expect(wagons.body[0].createdAt).toBe(backup.body.wagons[0].createdAt);
 
-    const etibarTarget = targetContacts.body.find((c: { name: string }) => c.name === 'Etibar');
+    const etibarTarget = targetContacts.body.find(
+      (c: { name: string }) => c.name === 'Etibar',
+    );
     const history = await authed(app, target)
       .get(`/api/v1/transactions?contactId=${etibarTarget.id}`)
       .expect(200);
-    expect(history.body.items.map((t: { description: string }) => t.description).sort()).toEqual(
-      ['Borc verildi', 'Mal alışı - 676'],
-    );
+    expect(
+      history.body.items.map((t: { description: string }) => t.description).sort(),
+    ).toEqual(['Borc verildi', 'Mal alışı - 676']);
 
     const again = await authed(app, target).get('/api/v1/backup').expect(200);
-    expect(again.body.counts).toEqual(backup.body.counts);
+    const recordCounts = ({ contacts, wagons, transactions }: Record<string, number>) => ({
+      contacts,
+      wagons,
+      transactions,
+    });
+    expect(recordCounts(again.body.counts)).toEqual(recordCounts(backup.body.counts));
   });
 
   it('refuses to restore into an account that already has data', async () => {
     const user = await registerUser(app);
-    await authed(app, user).post('/api/v1/contacts').send({ name: 'Existing' }).expect(201);
+    await authed(app, user)
+      .post('/api/v1/contacts')
+      .send({ name: 'Existing' })
+      .expect(201);
     const backup = await authed(app, user).get('/api/v1/backup').expect(200);
 
     await authed(app, user).post('/api/v1/backup/restore').send(backup.body).expect(409);
@@ -184,8 +277,14 @@ describe('Backup (e2e)', () => {
       version: 1,
       exportedAt: '2026-11-01T10:00:00.000Z',
       user: { username: 'old', fullName: 'Old', note: null },
-      settings: { primaryCurrency: 'dollar', secondaryCurrency: 'manat', exchangeRate: 1.7 },
-      contacts: [{ id: 'c1', name: 'Vüqar', phone: null, owesUs: '-120.50', description: null }],
+      settings: {
+        primaryCurrency: 'dollar',
+        secondaryCurrency: 'manat',
+        exchangeRate: 1.7,
+      },
+      contacts: [
+        { id: 'c1', name: 'Vüqar', phone: null, owesUs: '-120.50', description: null },
+      ],
       wagons: [],
       transactions: [
         {
@@ -271,6 +370,9 @@ describe('Backup (e2e)', () => {
   it('requires authentication', async () => {
     const { default: request } = await import('supertest');
     await request(app.getHttpServer()).get('/api/v1/backup').expect(401);
-    await request(app.getHttpServer()).post('/api/v1/backup/restore').send({}).expect(401);
+    await request(app.getHttpServer())
+      .post('/api/v1/backup/restore')
+      .send({})
+      .expect(401);
   });
 });
