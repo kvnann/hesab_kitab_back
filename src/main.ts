@@ -85,7 +85,6 @@ async function bootstrap(): Promise<void> {
     {
       event: 'started',
       port,
-      env: config.get('nodeEnv', { infer: true }),
       logLevel: config.get('log.level', { infer: true }),
       auditRetentionDays: config.get('auditRetentionDays', { infer: true }),
       trustProxy: config.get('trustProxy', { infer: true }),

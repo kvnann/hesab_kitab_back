@@ -135,12 +135,19 @@ curl http://localhost:3000/health
 
   Both only work on an account with no contacts, wagons or transactions.
 
-- **Logs**: JSON lines on stdout, rotated by Docker (10 × 20 MB). Every request
+- **Hosting**: production runs on Railway, which builds the `Dockerfile` and
+  deploys every push to `main` (see `plan/deploy_guide.md` outside the repo, and
+  the `Test` workflow, which Railway's *Wait for CI* gates on). The
+  docker-compose setup here is for a self-hosted VPS.
+
+- **Logs**: JSON lines on stdout (`level`, `message`, `requestId`, …), the shape
+  Railway's log explorer parses (`@level:error`, `@requestId:<id>`). With
+  docker compose they are rotated by Docker (10 × 20 MB). Every request
   has an id (`X-Request-Id`), also returned in error bodies and sent by the app
   with its own error reports (`POST /client-logs`).
 
   ```bash
-  docker compose logs api --since 2h | grep '"level":50'      # errors
+  docker compose logs api --since 2h | grep '"level":"error"'  # errors
   docker compose logs api --since 1d | grep <request id>      # one request
   ```
 

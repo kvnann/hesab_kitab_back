@@ -68,7 +68,9 @@ export function buildLoggerParams(
       level: config.log.level,
       base: { service: 'hesab-api', env: config.nodeEnv },
       redact: { paths: REDACT_PATHS, censor: '[redacted]' },
-      messageKey: 'msg',
+      messageKey: 'message',
+      formatters: { level: (label) => ({ level: label }) },
+      customAttributeKeys: { reqId: 'requestId' },
       genReqId: (req, res) => {
         const existing: unknown = req.id;
         const id = typeof existing === 'string' ? existing : requestIdFor(req);

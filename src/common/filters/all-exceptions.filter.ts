@@ -82,7 +82,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (status >= Number(HttpStatus.INTERNAL_SERVER_ERROR)) {
       const error = exception instanceof Error ? exception : new Error(String(exception));
       this.logger.error(
-        { err: error, requestId, method: request.method, path: request.path },
+        { err: error, method: request.method, path: request.path },
         `Unhandled error on ${request.method} ${request.path}: ${error.message}`,
       );
     }
