@@ -4,6 +4,7 @@ import { NestFactory, Reflector } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import {
   GLOBAL_PREFIX,
@@ -13,8 +14,31 @@ import {
 import { AppConfig } from './config/configuration';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+  });
+  const logger = app.get(Logger);
+  app.useLogger(logger);
+  app.flushLogs();
   const config = app.get(ConfigService<AppConfig, true>);
+
+  process.on('unhandledRejection', (reason) => {
+    logger.error(
+      { err: reason, event: 'unhandled_rejection' },
+      'Unhandled promise rejection',
+      'Process',
+    );
+  });
+  process.on('uncaughtException', (error) => {
+    logger.fatal(
+      { err: error, event: 'uncaught_exception' },
+      'Uncaught exception, exiting',
+      'Process',
+    );
+    process.exit(1);
+  });
+
+  app.set('trust proxy', config.get('trustProxy', { infer: true }));
 
   app.setGlobalPrefix(GLOBAL_PREFIX, { exclude: GLOBAL_PREFIX_EXCLUDE });
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
@@ -24,6 +48,7 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     origin: corsOrigins.includes('*') ? true : corsOrigins,
     credentials: true,
+    exposedHeaders: ['X-Request-Id'],
   });
 
   app.useGlobalPipes(
@@ -54,7 +79,20 @@ async function bootstrap(): Promise<void> {
 
   app.enableShutdownHooks();
 
-  await app.listen(config.get('port', { infer: true }), '0.0.0.0');
+  const port = config.get('port', { infer: true });
+  await app.listen(port, '0.0.0.0');
+  logger.log(
+    {
+      event: 'started',
+      port,
+      env: config.get('nodeEnv', { infer: true }),
+      logLevel: config.get('log.level', { infer: true }),
+      auditRetentionDays: config.get('auditRetentionDays', { infer: true }),
+      trustProxy: config.get('trustProxy', { infer: true }),
+    },
+    'API listening',
+    'Bootstrap',
+  );
 }
 
 void bootstrap();

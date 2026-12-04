@@ -135,6 +135,31 @@ curl http://localhost:3000/health
 
   Both only work on an account with no contacts, wagons or transactions.
 
+- **Logs**: JSON lines on stdout, rotated by Docker (10 × 20 MB). Every request
+  has an id (`X-Request-Id`), also returned in error bodies and sent by the app
+  with its own error reports (`POST /client-logs`).
+
+  ```bash
+  docker compose logs api --since 2h | grep '"level":50'      # errors
+  docker compose logs api --since 1d | grep <request id>      # one request
+  ```
+
+  Behind a reverse proxy set `TRUST_PROXY=1` so logs and rate limits see the
+  client IP, and publish the API port on `127.0.0.1` only, so nobody can reach it
+  directly and fake `X-Forwarded-For`.
+
+- **Change history**: every change to users, contacts, wagons and transactions
+  is kept in `audit_logs` with before/after snapshots (`AUDIT_RETENTION_DAYS`,
+  default 730). Read it per account:
+
+  ```bash
+  docker compose exec api node dist/scripts/audit-trail.js <username> --table wagons --op DELETE
+  docker compose exec api node dist/scripts/audit-trail.js <username> --request <request id>
+  ```
+
+  Run it without options for the latest 100 changes; `--row`, `--since`,
+  `--limit` and `--json` are also available.
+
 - **Losing `ENCRYPTION_KEY` makes encrypted phone numbers unrecoverable, and
   changing it breaks decryption of existing rows** — store it in a password
   manager alongside `DB_PASSWORD`.

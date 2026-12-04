@@ -23,6 +23,20 @@ export interface AppConfig {
     limit: number;
     authLimit: number;
   };
+  log: {
+    level: string;
+    pretty: boolean;
+  };
+  auditRetentionDays: number;
+  trustProxy: boolean | number | string;
+}
+
+function parseTrustProxy(raw: string | undefined): boolean | number | string {
+  const value = raw?.trim() ?? '';
+  if (value === '' || value === 'false') return false;
+  if (value === 'true') return true;
+  if (/^\d+$/.test(value)) return parseInt(value, 10);
+  return value;
 }
 
 export default (): AppConfig => ({
@@ -50,4 +64,10 @@ export default (): AppConfig => ({
     limit: parseInt(process.env.THROTTLE_LIMIT ?? '120', 10),
     authLimit: parseInt(process.env.THROTTLE_AUTH_LIMIT ?? '10', 10),
   },
+  log: {
+    level: process.env.LOG_LEVEL ?? 'info',
+    pretty: process.env.LOG_PRETTY === 'true',
+  },
+  auditRetentionDays: parseInt(process.env.AUDIT_RETENTION_DAYS ?? '730', 10),
+  trustProxy: parseTrustProxy(process.env.TRUST_PROXY),
 });

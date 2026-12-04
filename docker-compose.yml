@@ -15,6 +15,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # JSON log lines, rotated: up to 10 x 20 MB kept on the host.
+    # Read with: docker compose logs api --since 1h | grep <request id>
+    logging:
+      driver: json-file
+      options:
+        max-size: '20m'
+        max-file: '10'
 
   db:
     image: postgres:16-alpine

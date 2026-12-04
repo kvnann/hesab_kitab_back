@@ -1,6 +1,6 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import { AuthRateLimit } from '../../common/decorators/auth-rate-limit.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { AuthResult, AuthService, AuthTokens } from './auth.service';
 import { LoginDto, RefreshTokenDto, SignupDto } from './dto/auth.dto';
@@ -8,7 +8,7 @@ import { LoginDto, RefreshTokenDto, SignupDto } from './dto/auth.dto';
 @ApiTags('auth')
 @Controller('auth')
 @Public()
-@Throttle({ auth: {} })
+@AuthRateLimit()
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 

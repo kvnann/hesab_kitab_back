@@ -1,6 +1,7 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -9,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'crypto';
 import { DataSource, IsNull, MoreThan, Repository } from 'typeorm';
+import { setContextUser } from '../../common/logging/request-context';
 import { AppConfig } from '../../config/configuration';
 import { User } from '../users/entities/user.entity';
 import { LoginDto, SignupDto } from './dto/auth.dto';
@@ -37,6 +39,8 @@ const UNKNOWN_USER_HASH =
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly jwtService: JwtService,
@@ -66,6 +70,8 @@ export class AuthService {
       );
     });
 
+    setContextUser(user.id);
+    this.logger.log({ event: 'signup', userId: user.id }, 'Account created');
     const tokens = await this.issueTokens(user);
     return { user, tokens };
   }
@@ -87,8 +93,14 @@ export class AuthService {
   async login(dto: LoginDto): Promise<AuthResult> {
     const user = await this.verifyCredentials(dto.username, dto.password);
     if (!user) {
+      this.logger.warn(
+        { event: 'login_failed', username: dto.username.toLowerCase().slice(0, 50) },
+        'Login failed',
+      );
       throw new UnauthorizedException('Invalid username or password');
     }
+    setContextUser(user.id);
+    this.logger.log({ event: 'login', userId: user.id }, 'Signed in');
 
     await this.refreshTokensRepository
       .createQueryBuilder()
@@ -108,8 +120,21 @@ export class AuthService {
       relations: { user: true },
     });
     if (!stored || !stored.user) {
+      const known = await this.refreshTokensRepository.findOne({
+        where: { tokenHash },
+        select: { id: true, userId: true, revokedAt: true },
+      });
+      if (known?.revokedAt) {
+        this.logger.warn(
+          { event: 'refresh_token_reused', userId: known.userId },
+          'A revoked refresh token was presented again',
+        );
+      } else {
+        this.logger.log({ event: 'refresh_rejected', userId: known?.userId ?? null }, 'Refresh rejected');
+      }
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
+    setContextUser(stored.user.id);
 
     stored.revokedAt = new Date();
     await this.refreshTokensRepository.save(stored);
@@ -119,10 +144,11 @@ export class AuthService {
 
   async logout(rawToken: string): Promise<void> {
     const tokenHash = this.hashToken(rawToken);
-    await this.refreshTokensRepository.update(
+    const result = await this.refreshTokensRepository.update(
       { tokenHash, revokedAt: IsNull() },
       { revokedAt: new Date() },
     );
+    this.logger.log({ event: 'logout', revoked: result.affected ?? 0 }, 'Signed out');
   }
 
   private async issueTokens(user: User): Promise<AuthTokens> {

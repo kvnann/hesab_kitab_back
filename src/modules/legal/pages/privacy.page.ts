@@ -1,6 +1,6 @@
 import { APP_NAME, escapeHtml, renderPage } from './layout';
 
-export const PRIVACY_LAST_UPDATED = '10 Noyabr 2026';
+export const PRIVACY_LAST_UPDATED = '4 Dekabr 2026';
 
 export interface PrivacyPageOptions {
   supportEmail: string | null;
@@ -66,8 +66,12 @@ export function renderPrivacyPage(options: PrivacyPageOptions): string {
           </li>
           <li>
             <strong>Texniki:</strong> sessiyanı davam etdirmək üçün yeniləmə
-            tokenlərinin hash-i və serverin standart iş logları (sorğu vaxtı və
-            xəta məlumatı).
+            tokenlərinin hash-i; serverin iş logları (sorğu vaxtı, nəticəsi, IP
+            ünvanı, tətbiq versiyası və xəta məlumatı); qeydlərinizdə edilən
+            dəyişikliklərin tarixçəsi (nə vaxt, hansı sorğu ilə, əvvəlki və
+            sonrakı dəyər), itən və ya səhv dəyişən məlumatı bərpa edə bilmək
+            üçün; tətbiqin xəta hesabatları (xətanın növü və mətni, qeydlərinizin
+            məzmunu olmadan).
           </li>
         </ul>
       </section>
@@ -124,8 +128,14 @@ export function renderPrivacyPage(options: PrivacyPageOptions): string {
         <p>
           Qeydləriniz hesabınız mövcud olduğu müddətdə saxlanılır. Hesabı
           sildiyiniz anda bütün şəxslər, vaqonlar, əməliyyatlar və
-          tənzimləmələriniz verilənlər bazasından birlikdə silinir. Bu əməliyyat
-          geri qaytarıla bilməz.
+          tənzimləmələriniz, eləcə də onların dəyişiklik tarixçəsi verilənlər
+          bazasından birlikdə silinir. Bu əməliyyat geri qaytarıla bilməz.
+        </p>
+        <p>
+          Dəyişiklik tarixçəsi ən çox 2 il saxlanılır, sonra avtomatik silinir.
+          Serverin iş logları məhdud həcmdə saxlanılır və köhnələri avtomatik
+          silinir. Şifrələr, tokenlər və telefon nömrələri loglara yazılmır;
+          tarixçədə telefon nömrələri şifrələnmiş qalır.
         </p>
       </section>
 

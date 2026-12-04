@@ -2,11 +2,15 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { DatabaseExceptionFilter } from './common/filters/database-exception.filter';
+import { isAuthRateLimited } from './common/decorators/auth-rate-limit.decorator';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { LoggingModule } from './common/logging/logging.module';
 import configuration, { AppConfig } from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { ClientLogsModule } from './modules/client-logs/client-logs.module';
 import { BackupModule } from './modules/backup/backup.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { ContactsModule } from './modules/contacts/contacts.module';
@@ -37,10 +41,12 @@ import { WagonsModule } from './modules/wagons/wagons.module';
             name: 'auth',
             ttl: 60_000,
             limit: config.get('throttle.authLimit', { infer: true }),
+            skipIf: (context) => !isAuthRateLimited(context),
           },
         ],
       }),
     }),
+    LoggingModule,
     DatabaseModule,
     AuthModule,
     UsersModule,
@@ -50,11 +56,13 @@ import { WagonsModule } from './modules/wagons/wagons.module';
     BackupModule,
     HealthModule,
     LegalModule,
+    AuditModule,
+    ClientLogsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
-    { provide: APP_FILTER, useClass: DatabaseExceptionFilter },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
 })
 export class AppModule {}

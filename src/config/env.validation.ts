@@ -33,4 +33,11 @@ export const envValidationSchema = Joi.object({
 
   THROTTLE_LIMIT: Joi.number().integer().min(1).default(120),
   THROTTLE_AUTH_LIMIT: Joi.number().integer().min(1).default(10),
+
+  LOG_LEVEL: Joi.string()
+    .valid('fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent')
+    .default('info'),
+  LOG_PRETTY: Joi.boolean().default(false),
+  AUDIT_RETENTION_DAYS: Joi.number().integer().min(0).default(730),
+  TRUST_PROXY: Joi.string().allow('').default('false'),
 });

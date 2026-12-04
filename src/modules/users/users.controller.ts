@@ -8,6 +8,7 @@ import {
   Patch,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AuthRateLimit } from '../../common/decorators/auth-rate-limit.decorator';
 import {
   AuthenticatedUser,
   CurrentUser,
@@ -39,6 +40,7 @@ export class UsersController {
 
   @Patch('me/password')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @AuthRateLimit()
   @ApiOperation({ summary: 'Change password' })
   async changePassword(
     @CurrentUser() user: AuthenticatedUser,

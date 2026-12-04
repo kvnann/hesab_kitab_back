@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Repository } from 'typeorm';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
+import { setContextUser } from '../../../common/logging/request-context';
 import { AppConfig } from '../../../config/configuration';
 import { User } from '../../users/entities/user.entity';
 
@@ -32,6 +33,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!exists) {
       throw new UnauthorizedException('User no longer exists');
     }
+    setContextUser(payload.sub);
     return { id: payload.sub, username: payload.username };
   }
 }

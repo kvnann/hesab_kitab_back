@@ -13,5 +13,6 @@ process.env.ENCRYPTION_KEY ??=
 process.env.THROTTLE_LIMIT ??= '100000';
 process.env.THROTTLE_AUTH_LIMIT ??= '100000';
 process.env.SWAGGER_ENABLED = 'false';
+process.env.LOG_LEVEL ??= 'silent';
 
 export {};

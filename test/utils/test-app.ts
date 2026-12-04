@@ -3,6 +3,7 @@ import { ClassSerializerInterceptor, INestApplication, ValidationPipe } from '@n
 import { Reflector } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
+import { Logger } from 'nestjs-pino';
 import { randomUUID } from 'crypto';
 import { App } from 'supertest/types';
 import request from 'supertest';
@@ -26,6 +27,7 @@ export interface TestUser {
 export async function createTestApp(): Promise<INestApplication<App>> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
+  app.useLogger(app.get(Logger));
 
   app.setGlobalPrefix(GLOBAL_PREFIX, { exclude: GLOBAL_PREFIX_EXCLUDE });
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });

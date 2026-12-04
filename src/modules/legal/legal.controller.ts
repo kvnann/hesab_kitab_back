@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import { AuthRateLimit } from '../../common/decorators/auth-rate-limit.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { AppConfig } from '../../config/configuration';
 import { LegalService } from './legal.service';
@@ -57,7 +57,7 @@ export class LegalController {
   @HttpCode(HttpStatus.OK)
   @Header('Content-Type', HTML)
   @Header('Cache-Control', 'no-store')
-  @Throttle({ auth: {} })
+  @AuthRateLimit()
   async deleteAccount(@Body() body: Record<string, unknown>): Promise<string> {
     const username = typeof body.username === 'string' ? body.username.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';

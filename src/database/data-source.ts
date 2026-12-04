@@ -17,6 +17,9 @@ import { WagonArchivedAt1762000000000 } from '../migrations/1762000000000-WagonA
 import { WagonLocationDates1763000000000 } from '../migrations/1763000000000-WagonLocationDates';
 import { WagonCustomsCash1764000000000 } from '../migrations/1764000000000-WagonCustomsCash';
 import { DropCurrency1765000000000 } from '../migrations/1765000000000-DropCurrency';
+import { AuditLog1766000000000 } from '../migrations/1766000000000-AuditLog';
+import { AuditContextSubscriber } from '../modules/audit/audit-context.subscriber';
+import { TypeOrmLogger } from './typeorm-logger';
 
 loadEnv();
 
@@ -32,6 +35,7 @@ export const migrations = [
   WagonLocationDates1763000000000,
   WagonCustomsCash1764000000000,
   DropCurrency1765000000000,
+  AuditLog1766000000000,
 ];
 
 export function buildDataSourceOptions(): PostgresConnectionOptions {
@@ -45,8 +49,11 @@ export function buildDataSourceOptions(): PostgresConnectionOptions {
     ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : false,
     entities,
     migrations,
+    subscribers: [AuditContextSubscriber],
     synchronize: false,
-    logging: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
+    logging: ['error', 'warn', 'migration'],
+    logger: new TypeOrmLogger(),
+    maxQueryExecutionTime: 1000,
   };
 }
 
