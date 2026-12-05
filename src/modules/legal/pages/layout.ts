@@ -17,47 +17,19 @@ const STYLES = `
 }
 
 :root {
-  color-scheme: light dark;
-  --bg-base: #f4f6f1;
-  --bg-top: #dcebd9;
-  --surface: rgba(255, 255, 255, 0.78);
-  --surface-strong: rgba(255, 255, 255, 0.96);
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f6f7f5;
   --border: rgba(16, 28, 22, 0.1);
   --text: #121a16;
   --text-secondary: rgba(18, 26, 22, 0.62);
   --text-tertiary: rgba(18, 26, 22, 0.42);
-  --accent: #9fd95c;
-  --accent-soft: rgba(90, 150, 60, 0.14);
-  --on-accent: #0b1410;
-  --positive: #008837;
+  --control: #121a16;
+  --on-control: #ffffff;
   --negative: #a11203;
-  --negative-soft: rgba(192, 86, 74, 0.14);
-  --hero-from: #5fbf72;
-  --hero-via: #97de78;
-  --hero-to: #cfee91;
-  --radius-sm: 12px;
-  --radius-md: 20px;
-  --radius-lg: 28px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
   --radius-pill: 999px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-base: #0b1410;
-    --bg-top: #1f3a2a;
-    --surface: rgba(255, 255, 255, 0.06);
-    --surface-strong: rgba(255, 255, 255, 0.1);
-    --border: rgba(255, 255, 255, 0.08);
-    --text: #ffffff;
-    --text-secondary: rgba(255, 255, 255, 0.6);
-    --text-tertiary: rgba(255, 255, 255, 0.38);
-    --accent: #c6f57e;
-    --accent-soft: rgba(198, 245, 126, 0.15);
-    --negative-soft: rgba(255, 138, 122, 0.15);
-    --hero-from: #6fcf7f;
-    --hero-via: #a9e886;
-    --hero-to: #d9f59b;
-  }
 }
 
 html {
@@ -67,8 +39,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: var(--bg-base);
-  background-image: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-base) 420px);
+  background: var(--bg);
   color: var(--text);
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     Roboto, sans-serif;
@@ -78,151 +49,92 @@ body {
 }
 
 .shell {
-  max-width: 720px;
+  max-width: 640px;
   margin: 0 auto;
-  padding: 40px 20px 72px;
+  padding: 56px 24px 72px;
 }
 
 .brand {
-  display: inline-block;
-  padding: 7px 14px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--positive);
+  color: var(--text-tertiary);
   font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
+  font-weight: 500;
 }
 
 h1 {
-  margin: 20px 0 8px;
-  font-size: 36px;
+  margin: 8px 0 8px;
+  font-size: 32px;
   font-weight: 600;
   letter-spacing: -0.5px;
-  line-height: 1.15;
+  line-height: 1.2;
 }
 
 .lede {
   margin: 0;
   color: var(--text-secondary);
-  font-size: 15px;
 }
 
 .updated {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
   color: var(--text-tertiary);
-  font-size: 12px;
+  font-size: 13px;
 }
 
-.card {
-  margin-top: 26px;
-  padding: 24px;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--border);
+.card,
+.notice {
+  margin-top: 32px;
+  padding-top: 32px;
+  border-top: 1px solid var(--border);
 }
 
-.card h2 {
-  margin: 0 0 10px;
+h2 {
+  margin: 0 0 8px;
   font-size: 17px;
   font-weight: 600;
-}
-
-.card h2 + p,
-.card h2 + ul {
-  margin-top: 0;
-}
-
-.card p {
-  margin: 0 0 12px;
-  color: var(--text-secondary);
-}
-
-.card p:last-child,
-.card ul:last-child {
-  margin-bottom: 0;
-}
-
-.card ul {
-  margin: 0 0 12px;
-  padding-left: 20px;
-  color: var(--text-secondary);
-}
-
-.card li {
-  margin-bottom: 6px;
-}
-
-.card li:last-child {
-  margin-bottom: 0;
-}
-
-.card strong {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.notice {
-  margin-top: 26px;
-  padding: 20px 24px;
-  border-radius: var(--radius-lg);
-  background: var(--negative-soft);
-  border: 1px solid var(--border);
 }
 
 .notice h2 {
-  margin: 0 0 8px;
   color: var(--negative);
-  font-size: 17px;
-  font-weight: 700;
 }
 
-.notice p,
-.notice ul {
-  margin: 0 0 10px;
-  color: var(--text);
+section p,
+section ul {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
 }
 
-.notice p:last-child,
-.notice ul:last-child {
+section p:last-child,
+section ul:last-child {
   margin-bottom: 0;
 }
 
-.notice ul {
+section ul {
   padding-left: 20px;
 }
 
-.hero {
-  margin-top: 26px;
-  padding: 24px;
-  border-radius: var(--radius-lg);
-  background-image: linear-gradient(
-    135deg,
-    var(--hero-from) 0%,
-    var(--hero-via) 55%,
-    var(--hero-to) 100%
-  );
-  color: var(--on-accent);
+section li {
+  margin-bottom: 6px;
 }
 
-.hero h2 {
-  margin: 0 0 6px;
-  font-size: 20px;
-  font-weight: 700;
+section li:last-child {
+  margin-bottom: 0;
 }
 
-.hero p {
-  margin: 0;
-  color: rgba(11, 20, 16, 0.75);
+strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+form {
+  margin-top: 20px;
 }
 
 .field {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 label {
   display: block;
-  margin-bottom: 7px;
+  margin-bottom: 6px;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
@@ -231,11 +143,11 @@ label {
 input[type='text'],
 input[type='password'] {
   width: 100%;
-  height: 52px;
+  height: 50px;
   padding: 0 16px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  background: var(--surface-strong);
+  background: var(--surface);
   color: var(--text);
   font-family: inherit;
   font-size: 16px;
@@ -243,8 +155,9 @@ input[type='password'] {
 
 input[type='text']:focus,
 input[type='password']:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--text-tertiary);
+  background: var(--bg);
 }
 
 .check {
@@ -252,34 +165,30 @@ input[type='password']:focus {
   gap: 12px;
   align-items: flex-start;
   margin: 20px 0 24px;
-  padding: 16px;
-  border-radius: var(--radius-md);
-  background: var(--surface-strong);
-  border: 1px solid var(--border);
 }
 
 .check input {
-  width: 22px;
-  height: 22px;
-  margin: 0;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
   flex: none;
-  accent-color: var(--negative);
+  accent-color: var(--control);
 }
 
 .check label {
   margin: 0;
   color: var(--text);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 button {
   width: 100%;
-  height: 54px;
+  height: 52px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--negative);
-  color: #ffffff;
+  background: var(--control);
+  color: var(--on-control);
   font-family: inherit;
   font-size: 16px;
   font-weight: 600;
@@ -287,33 +196,31 @@ button {
 }
 
 button:hover {
-  filter: brightness(1.08);
+  opacity: 0.88;
+}
+
+.error,
+.done {
+  margin: 32px 0 0;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .error {
-  margin-top: 26px;
-  padding: 16px 20px;
-  border-radius: var(--radius-md);
-  background: var(--negative-soft);
-  border: 1px solid var(--border);
   color: var(--negative);
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .done {
-  margin-top: 26px;
-  padding: 16px 20px;
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  border: 1px solid var(--border);
-  color: var(--positive);
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--text);
 }
 
 footer {
-  margin-top: 34px;
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
   color: var(--text-tertiary);
   font-size: 13px;
 }
@@ -323,28 +230,24 @@ footer p {
 }
 
 a {
-  color: var(--positive);
-  font-weight: 600;
-  text-decoration: none;
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 3px;
 }
 
 a:hover {
-  text-decoration: underline;
+  text-decoration-color: var(--text);
 }
 
 @media (max-width: 480px) {
   .shell {
-    padding: 28px 16px 56px;
+    padding: 36px 18px 56px;
   }
 
   h1 {
     font-size: 28px;
-  }
-
-  .card,
-  .notice,
-  .hero {
-    padding: 20px;
   }
 }
 `;
@@ -362,6 +265,7 @@ export function renderPage(options: PageOptions): string {
 <html lang="az">
   <head>
     <meta charset="utf-8" />
+    <meta name="color-scheme" content="light" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="index, follow" />
     <title>${escapeHtml(options.title)} · ${APP_NAME}</title>
